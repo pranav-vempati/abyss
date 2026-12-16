@@ -8,3 +8,4 @@ next-env.d.ts
 !.env.example
 .DS_Store
 public/atlas/etopo5/
+public/atlas/relief/

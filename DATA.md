@@ -11,7 +11,7 @@ NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Sec
 
 Abyss requests the nearest grid value from the variable z. Sample readings for the three presets were retrieved on December 15, 2026. Values describe elevation relative to mean sea level and are subject to model uncertainties. Public endpoint terms and availability apply.
 
-## ETOPO5 (optional)
+## ETOPO5 map and fallback
 
 NOAA National Geophysical Data Center historic ETOPO5 global relief model.
 
@@ -24,3 +24,9 @@ The source grid contains 2160 rows and 4320 columns, encoded as big-endian signe
 ## Natural Earth
 
 Made with [Natural Earth](https://www.naturalearthdata.com/), whose vector data is [public domain](https://www.naturalearthdata.com/about/terms-of-use/). Abyss uses the countries-50m dataset redistributed by [world-atlas 2.0.2](https://github.com/topojson/world-atlas). The map is for geographic orientation and is not an authoritative boundary or shoreline product.
+
+## Derived map images in v0.2
+
+The bathymetric layer uses the historical ETOPO5 grid documented above. The build derives a three-level WebP pyramid with a continuous depth palette and illustrative shading. Natural Earth land polygons mask the colored grid. Images are generated at build time and excluded from version control. The README screenshot shows these layers together with a pre-sampled ETOPO 2022 point.
+
+The numerical backup retains the unmodified source samples. The selected point can differ from the underlying map color, particularly near coastlines, steep gradients and ice margins. See [rendering and registration](docs/architecture.md) for the method and [verification](docs/verification.md) for reproducibility checks.
