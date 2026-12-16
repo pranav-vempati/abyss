@@ -11,7 +11,7 @@ import {
   titleOf,
   descriptions,
 } from '../lib/atlas/geo.mjs';
-import { initialView, readView } from '../lib/atlas/state.mjs';
+import { initialView, readView, mapStyle, styleLayers } from '../lib/atlas/state.mjs';
 import { palettes, lookupTable, isolines } from '../lib/atlas/terrain.mjs';
 import { stops } from '../lib/atlas/depth.mjs';
 
@@ -129,4 +129,25 @@ test('in-flight reads coalesce, failed tiles retry and cache size is bounded', a
 test('a meridian through a pole keeps its chosen longitude', () => {
   const points = transect([p(90, 0), p(70, 65)]);
   for (const pt of points.slice(1)) close(pt.lon, 65, 0.00001);
+});
+
+test('styles round-trip independently of the measurement and terrain settings', () => {
+  for (const name of ['Bathymetry', 'Satellite', 'Hybrid', 'Outline']) {
+    const layers = { ...initialView.layers, ...styleLayers(name), interval: 1000, opacity: 65 };
+    const saved = { ...initialView, layers, mode: 'profile', vertices: [p(10, 179), p(10, -179)] };
+    const restored = readView(JSON.stringify(saved));
+    assert.equal(mapStyle(restored.layers), name);
+    assert.deepEqual(restored, saved);
+  }
+});
+test('v0.3 snapshots retain their style and malformed satellite flags are rejected', () => {
+  for (const depth of [true, false]) {
+    const layers = { ...initialView.layers, depth };
+    delete layers.satellite;
+    const view = readView(JSON.stringify({ ...initialView, layers }));
+    assert.equal(mapStyle(view.layers), depth ? 'Bathymetry' : 'Outline');
+    assert.equal(view.layers.satellite, false);
+    for (const satellite of [0, 'false', null, {}])
+      assert.equal(readView(JSON.stringify({ ...initialView, layers: { ...layers, satellite } })), null);
+  }
 });

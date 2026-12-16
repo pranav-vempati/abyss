@@ -10,3 +10,5 @@ next-env.d.ts
 public/atlas/etopo5/
 public/atlas/relief/
 public/atlas/catalog.json
+public/atlas/satellite/
+public/atlas/satellite-tmp-*/

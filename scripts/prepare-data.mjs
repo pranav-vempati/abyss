@@ -1,3 +1,4 @@
+import { prepareSatellite } from './satellite.mjs';
 // Reproduce the map pyramid and local fallback from NOAA's original ETOPO5.DAT.
 import { mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -39,6 +40,7 @@ async function isReady() {
   }
 }
 
+await prepareSatellite();
 if (automatic && (process.env.ABYSS_SKIP_DATA === '1' || (await isReady()))) process.exit(0);
 
 async function loadGrid() {

@@ -1,3 +1,4 @@
+import {verifySatellite} from './satellite-browser.mjs';
 import {verifyExplorer} from './explorer-browser.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -42,14 +43,14 @@ try {
     await button('Mid-Atlantic').click();
     await page.waitForFunction(()=>document.querySelector('.big-value span')?.textContent==='3,365');
     assert.notEqual(await page.locator('.depth-indicator').getAttribute('style'),initial);
-    await button('Bathymetry').click();
+    await page.getByLabel('Map style').selectOption('Outline');
     await page.locator('.bathymetry').waitFor({state:'detached'});
     assert.equal(await page.locator('.ramp').count(),0);
     await button('Labels').click();
     await page.locator('.atlas-label').first().waitFor({state:'detached'});
     await button('Grid').click();
     assert.equal(await button('Grid').getAttribute('aria-pressed'),'true');
-    await button('Bathymetry').click();
+    await page.getByLabel('Map style').selectOption('Bathymetry');
     await reliefReady();
     for(let i=0;i<4;i++)await button('Zoom in').click();
     await reliefReady();
@@ -78,7 +79,7 @@ try {
       await page.route('**/atlas/relief/**',route=>route.abort());
       await page.reload();
       await button('Retry layer').waitFor();
-      assert.equal(await button('Bathymetry').getAttribute('aria-pressed'),'false');
+      assert.equal(await page.getByLabel('Map style').inputValue(),'Outline');
       await page.unroute('**/atlas/relief/**');
       await button('Retry layer').click();
       await reliefReady();
@@ -88,6 +89,7 @@ try {
     await page.close();
   }
   await verifyExplorer(browser,url);
+  await verifySatellite(browser,url);
 } finally {
   if(browser) await browser.close();
   if(server.exitCode===null){const exit=once(server,'exit');server.kill();await exit;}
