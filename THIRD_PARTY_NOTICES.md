@@ -13,5 +13,7 @@ The MIT license at the root applies to original Abyss application code. Third-pa
 | Next.js | See package-lock.json | MIT |
 | React and React DOM | See package-lock.json | MIT |
 | TypeScript | See package-lock.json | Apache-2.0 |
+| sharp | 0.35.4 | Apache-2.0, build-time rendering |
+| Playwright | 1.62.1 | Apache-2.0, browser testing |
 
 The complete dependency graph and exact package versions are recorded in package-lock.json. Installed dependencies carry their own license files. Retain applicable license notices when redistributing compiled assets or dependencies. No NOAA logos are used.

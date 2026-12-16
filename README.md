@@ -1,55 +1,72 @@
 # Abyss
 
-A small, interactive atlas for exploring the depths of Earth's oceans. Enter latitude and longitude, or click anywhere on the world map, to retrieve an estimated seafloor elevation relative to sea level in meters, feet, and miles.
+Click a point on Earth or enter coordinates to see the estimated depth in meters, feet and miles. The map shows the surrounding seafloor, from shallow continental shelves to deep ocean trenches.
 
-## Features
+![Abyss showing shaded seafloor relief across the Pacific, a selected point and the corresponding depth scale](docs/abyss.jpg)
 
-- Navigable, Pacific-aware world map with a two-way coordinate selection and a movable marker.
-- Global relief lookups from NOAA's ETOPO 2022 grid; meters, feet and miles.
-- Optional local ETOPO5 backup, so approximate lookups can continue when live data services are unavailable.
-- A local history of recent lookups and a copyable result showing the data source.
-- No mapping API key or paid map tiles.
+## Explore the map
+
+- **Bathymetry** shows shaded NOAA relief. Switch it off for a coastline map. Labels and the latitude/longitude grid can be toggled independently.
+- **Select a point** by clicking the map or entering decimal degrees. For example, enter `45 N` and `150 W`, or `45` and `-150`. Use the crosshair to return to the pin and the globe to restore the world view.
+- **Read the scale** below the map. Turquoise shows shallower areas. Blue, indigo and violet show progressively deeper terrain. The orange tick marks the selected depth in meters, even if you switch the numerical result to feet or miles.
+- **Compare locations** using the three presets or the five most recent successful lookups. History stays in the current browser until cleared. Copy result includes coordinates, unit conversions and the source.
 
 ## Run locally
 
-Node.js 22.13 or newer and npm are required.
+Use Node.js 22.13 or newer and npm. Install development dependencies as well as runtime dependencies.
 
 ```sh
 npm ci
-npm run data:prepare
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The data preparation step is optional but recommended. It downloads the historical NOAA grid (about 19 MB), verifies its SHA-256 hash, and generates 72 local binary tiles. If NOAA's download endpoint is unavailable, download the original ETOPO5.DAT file from the [official directory](https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/) and run `npm run data:prepare -- /path/to/ETOPO5.DAT`. Generated tiles are intentionally excluded from Git.
+Open [localhost:3000](http://localhost:3000). The first dev start or production build downloads NOAA's 18.7 MB ETOPO5 grid, verifies its SHA-256 digest and generates the local map assets. Subsequent runs reuse prepared assets. No map key, database or paid tile service is required.
+
+If the download fails, the outline map and live lookups remain available. To prepare the data explicitly, run `npm run data:prepare` or pass a previously downloaded [ETOPO5.DAT](https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/ETOPO5.DAT) as follows.
 
 ```sh
+npm run data:prepare -- /path/to/ETOPO5.DAT
+```
+
+Restart the server after preparing missing data. Set `ABYSS_SKIP_DATA=1` to skip automatic preparation. An invalid checksum stops preparation. The generated tiles are excluded from Git.
+
+## Why the number can differ from the color
+
+| What you see | Source | Nominal spacing at the equator |
+| --- | --- | --- |
+| Seafloor colors and illustrative shading | Historical NOAA ETOPO5 | 5 arc-minutes, about 9.3 km |
+| Selected point and presets | NOAA ETOPO 2022 ice-surface grid | 15 arc-seconds, about 463 m |
+| Coarse numerical backup during outages | NOAA ETOPO5 | 5 arc-minutes, about 9.3 km |
+| Coastlines and countries | Natural Earth via world-atlas | 1:50 million cartographic scale |
+
+A narrow underwater canyon may appear in the point reading while blending into its surroundings on the coarser map. The legend uses a nonlinear scale to show more detail in shallow water. Shading also changes brightness. Zooming past the finest prepared tiles magnifies existing pixels. Use the result card to read the value and its source.
+
+Both grids describe modeled elevation relative to sea level. Negative values can occur on dry land, and a grid cell near a coastline may straddle land and water. Ice-surface elevation does not measure the seabed beneath ice. Grid spacing does not guarantee local accuracy.
+
+**For exploration and education only. Do not use for navigation or safety-critical decisions.** Abyss is independent of NOAA.
+
+## Production and testing
+
+```sh
+npm test
 npm run typecheck
+npm run data:prepare
+npm run test:tiles
 npm run build
 npm start
 ```
 
-Generate the backup tiles before building or deploying if you want offline fallback support. Without them, uncached locations depend on NOAA's live service.
+For browser tests, stop the running server, install Chromium with `npx playwright install chromium` and run `npm run test:browser`. The suite starts its own production server. See [verification and troubleshooting](docs/verification.md) for the full procedure.
 
-## How it works
+Deploy the Next.js application with its server route and generated public assets. Static-only hosting cannot serve the live lookup API. Explicitly prepare and test tiles before deployment if bathymetry is required. The public NOAA endpoints can be unavailable. Add shared caching and rate limits before running a high-traffic service.
 
-The frontend is written in React and TypeScript, with a Next.js server route at `/api/depth`. Leaflet renders Natural Earth geometry locally. Map clicks and coordinate form submissions share the same lookup state. The route queries NOAA's OceanWatch and CoastWatch ERDDAP endpoints, and the client reads a tile from the backup grid when both services fail. The three preset points are pre-sampled ETOPO 2022 readings.
+## Inside Abyss
 
-These public NOAA endpoints can experience interruptions. Before operating a high-traffic public service, implement production rate limits and caching or host an appropriate geospatial dataset. There is no production SLA or distributed rate limiter in this project.
+The React form and map share a selected point. Leaflet draws the bathymetry and Natural Earth layers locally. The browser sends non-preset coordinates to the Next.js route, which queries NOAA. It requests a local binary tile if live lookup fails. Panning and zooming do not query NOAA.
 
-## Data and accuracy
+- [Architecture, coordinate conventions and rendering](docs/architecture.md)
+- [Data provenance and limitations](DATA.md)
+- [Verification and troubleshooting](docs/verification.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-| Dataset | Grid spacing near the equator | Use |
-| --- | --- | --- |
-| NOAA ETOPO 2022 ice-surface model | 15 arc-seconds (~463 m) | Primary live lookup and presets |
-| NOAA ETOPO5 | 5 arc-minutes (~9.3 km) | Optional coarse backup |
-| Natural Earth 1:50m | Cartographic scale | Coastlines and country polygons |
-
-Grid spacing does not indicate accuracy at the selected point. ETOPO is a modeled surface, can be interpolated between measurements, and may be inaccurate near coastlines and steep seafloor terrain. A negative elevation indicates a location below mean sea level; it does not alone establish that a point is covered by ocean water. The map is a general reference and may not resolve small islands or local boundaries. Ice surface elevations are not depths beneath ice sheets.
-
-**For education and exploration only. Not for navigation, operational or safety-critical use.** Abyss is an independent project and is not affiliated with or endorsed by NOAA.
-
-For sources, terms, technical data provenance and licenses, see [DATA.md](DATA.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## License
-
-The original Abyss application code is licensed under the [MIT License](LICENSE). Third-party software and datasets retain their own terms, notices and provenance. This project is not an npm package.
+The original application code is available under the [MIT License](LICENSE). Third-party software and datasets retain their own terms.

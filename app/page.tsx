@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { fallbackAddress } from "../lib/atlas/depth.mjs";
 import WorldMap from "./WorldMap";
 
 type Reading = { elevation: number; lat: number; lon: number; source: string; grid: string; method: string; sourceUrl: string };
@@ -16,14 +17,12 @@ function preset(lat:number,lon:number): Reading | null {
 }
 // ETOPO5.DAT, big-endian signed meters. Each 30° block has 360 × 360 samples.
 async function coarseGrid(lat:number, lon:number, signal:AbortSignal):Promise<Reading>{
-  const y = Math.min(2159,Math.round((90-lat)*12));
-  const x = Math.round(((lon+360)%360)*12)%4320;
-  const url = "/atlas/etopo5/"+Math.floor(y/360)+"-"+Math.floor(x/360)+".bin";
+  const {url, offset} = fallbackAddress(lat, lon);
   const res = await fetch(url, {signal});
   if(!res.ok) throw new Error("Live depth service unavailable. The optional NOAA ETOPO5 backup may be missing; see the project README.");
   const bytes = await res.arrayBuffer();
   if(bytes.byteLength!==259200)throw new Error("Incomplete grid.");
-  const elevation = new DataView(bytes).getInt16(2*((y%360)*360+x%360),false);
+  const elevation = new DataView(bytes).getInt16(offset,false);
   return {lat,lon,elevation,source:"NOAA ETOPO5 · coarse backup",grid:"5 arc-minutes · ~9.3 km at equator",method:"Nearest grid point",sourceUrl:"https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/ETOPO5.txt"};
 }
 const fmt = (n: number, decimals = 0) => n.toLocaleString("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: decimals });
@@ -134,9 +133,10 @@ export default function Page() {
           </form>
           <div className="examples"><h3>Explore a point</h3><div className="chips">{examples.map(ex => <button key={ex.label} type="button" onClick={() => choose(ex.lat, ex.lon)}>{ex.label}</button>)}</div></div>
         </section>
-        <WorldMap point={point} choose={choose} label={coordText(point.lat,point.lon)} />
+        <WorldMap elevation={reading?.elevation} point={point} choose={choose} label={coordText(point.lat,point.lon)} />
         <section className="panel result" aria-label="Depth result">
           <div className="result-top"><span className="eyebrow">{reading?.elevation !== undefined && reading.elevation >= 0 ? "Elevation" : "Estimated depth"}</span><div className="switch" aria-label="Primary unit">{units.map(u => <button key={u} type="button" aria-pressed={u === unit} onClick={() => setUnit(u)}>{u}</button>)}</div></div>
+          <div className="where"><i/>{coordText(point.lat,point.lon)}</div>
           <div className="result-main" aria-live="polite" aria-atomic="true">
             {loading ? <div className="empty-state"><div className="spinner"/><span>Retrieving seafloor data…</span></div> :
              error ? <div className="empty-state error-state"><span className="error-symbol">!</span><p>{error}</p><button className="retry" onClick={() => void lookup(lat,lon)}>Try again</button></div> :

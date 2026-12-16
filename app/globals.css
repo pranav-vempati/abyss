@@ -73,3 +73,79 @@ footer{margin-top:22px}
 @media(max-width:370px){.atlas-top{justify-content:center}.chips button{font-size:12px;padding:5px 7px}.hint{line-height:1.4}}
 
 .result-footer .source.coarse{color:#ffd4aa}.result-footer{flex-wrap:wrap}
+
+/* Map layers and the shared, non-linear depth scale */
+.shell{width:min(1390px,calc(100% - 80px))}
+.workspace{grid-template-columns:minmax(0,2.15fr) minmax(340px,1fr)}
+.top{height:66px}
+main{padding-top:24px}
+.intro h1{font-size:clamp(1.9rem,3.2vw,2.6rem)}
+.intro{margin-bottom:18px}
+.atlas-top{padding:10px 14px;flex-wrap:wrap}
+.layer-actions,.layer-actions button{display:flex;align-items:center;gap:6px}
+.layer-actions button,.tile-warning button{border:1px solid #375764;background:#112934;color:#b3cbd2;border-radius:7px;font-weight:550;font-size:13px;padding:6px 10px;min-height:34px}
+.layer-actions button[aria-pressed=true]{background:#1c4650;border-color:#42828b;color:#abf4f1}
+.layer-actions button:hover,.tile-warning button:hover{border-color:#99dfe4}
+.map-area{min-height:0;aspect-ratio:2/1;flex:0 0 auto}
+.atlas-label.ocean{color:#e0f6ff;text-shadow:0 1px 2px #001c3b,0 0 5px #001c3b;font-size:15px}
+.atlas-label.land{color:#eff3e8;font-weight:580}
+.atlas-bottom{margin-top:auto}
+.result{min-height:0}
+.result .where{font-size:14px;color:#c6dbe2;margin:20px 0 0 4px}
+.result-main{min-height:140px}
+.depth-legend{padding:12px 22px 30px;border-top:1px solid #294350}
+.legend-caption{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:10px}
+.legend-caption strong{font-size:13px;font-weight:600;color:#cde1e6}
+.legend-caption a{font-size:12px;color:#a5c2cd;text-underline-offset:3px}
+.ramp{position:relative;height:10px;border-radius:4px;box-shadow:0 0 0 1px #82aecc42}
+.tick{position:absolute;top:13px;transform:translateX(-50%);color:#b5cad4;font-size:12px;font-variant-numeric:tabular-nums}
+.tick:first-child{transform:none}
+.tick:nth-child(8){transform:translateX(-100%)}
+.depth-legend{container-type:inline-size}
+@container (max-width:440px){.tick:nth-child(7){display:none}}
+.depth-indicator{position:absolute;top:-3px;height:16px;width:5px;transform:translateX(-50%);border:1px solid #fff5e0;background:#ffad59;box-shadow:0 1px 4px #0008;border-radius:2px}
+.tile-warning{padding:10px 15px;color:#ffd4aa;font-size:14px}
+.tile-warning button{margin-left:6px}
+@media(max-width:1120px){
+  .shell{width:calc(100% - 40px)}
+  .workspace{grid-template-columns:minmax(0,1fr) 324px}
+  .layer-actions button{padding:5px 8px}
+  .result{padding:17px 18px 0}
+  .result .where{margin-top:12px}
+  .result-main{padding:15px 0;min-height:130px}
+}
+@media(max-width:850px){
+  .shell{width:calc(100% - 32px)}
+  .workspace{grid-template-columns:1fr}
+  .result-main{min-height:110px}
+  .result .where{margin-top:6px}
+}
+@media(max-width:520px){
+  .shell{width:calc(100% - 24px)}
+  .atlas-top{padding:9px;justify-content:space-between}
+  .layer-actions{width:100%;gap:5px}
+  .layer-actions button{flex:auto;justify-content:center;min-height:36px}
+  .map-actions{position:absolute;right:9px;bottom:7px;z-index:3;gap:5px}
+  .map-actions button{width:34px;height:34px;background:#102c3eeb}
+  .atlas{position:relative;padding-bottom:48px}
+  .atlas-bottom{position:absolute;bottom:0;left:0;right:0;height:48px;padding:5px 9px}
+  .atlas-bottom .hover{display:none}
+  .atlas-bottom a{font-size:11px}
+  .depth-legend{padding:9px 12px 27px}
+  .tick{font-size:10px}
+  .atlas-label.ocean,.atlas-label.land{font-size:11px}
+  .map-area{min-height:184px}
+}
+@media(max-width:380px){
+  .layer-actions button{font-size:12px;gap:3px;padding:5px}
+  .tick:nth-child(2),.tick:nth-child(5){display:none}
+  .atlas-bottom{align-items:flex-start}
+  .atlas-bottom span:last-child{font-size:0}
+  .atlas-bottom a{display:block}
+}
+/* Cover subpixel gaps between neighboring raster tiles at fractional zoom. */
+.bathymetry img.leaflet-tile{
+  mix-blend-mode:normal;
+  width:calc(256px + var(--tile-overlap,1px))!important;
+  height:calc(256px + var(--tile-overlap,1px))!important;
+}
