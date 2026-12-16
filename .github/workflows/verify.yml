@@ -50,7 +50,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Fetch NOAA ETOPO5 with retries
+      - name: Fetch NASA Blue Marble with retries
+        run: |
+          curl --fail --location --retry 3 --retry-all-errors --max-time 120 \
+            https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/august/world.200408.3x21600x10800.jpg \
+            -o "$RUNNER_TEMP/blue-marble.jpg"
+          echo "ABYSS_BLUE_MARBLE=$RUNNER_TEMP/blue-marble.jpg" >> "$GITHUB_ENV"
+      - name: Fetch NOAA ETOPO5 and prepare both datasets
         run: |
           curl --fail --location --retry 3 --retry-all-errors --max-time 120 \
             https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/ETOPO5.DAT \

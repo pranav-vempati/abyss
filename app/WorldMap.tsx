@@ -7,7 +7,7 @@ import {
   Minus,
   Plus,
   Type,
-  Waves,
+  Layers as LayersIcon,
   MapPin,
   Mountain,
   Route,
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { positionForDepth, stops } from '../lib/atlas/depth.mjs';
 
-import { defaults, readView } from '../lib/atlas/state.mjs';
+import { defaults, mapStyle, readView, styleLayers } from '../lib/atlas/state.mjs';
 import { descriptions, section, titleOf, transect } from '../lib/atlas/geo.mjs';
 import { palettes, ramp } from '../lib/atlas/terrain.mjs';
 import { mapPng } from '../lib/atlas/export.mjs';
@@ -102,7 +102,8 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     hover = useRef<HTMLSpanElement>(null);
   const controls = useRef<MapControls | null>(null);
   const [state, setState] = useState('Loading map…');
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Layers | null>(null);
+  const [imageFailed, setImageFailed] = useState(false);
   const [layers, setLayers] = useState<Layers>(defaults);
   const [settings, setSettings] = useState(false);
   const [catalog, setCatalog] = useState<Feature[]>([]);
@@ -134,8 +135,9 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   function openView(view: View) {
     choose(view.point.lat, view.point.lon);
     setUnit(view.unit);
-    setLayers(view.layers);
-    setFailed(false);
+    setLayers({ ...defaults, ...view.layers });
+    setFailed(null);
+    setImageFailed(false);
     setMode(view.mode);
     show('');
     pin(view.feature);
@@ -183,10 +185,17 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           hover.current,
           () => {
             if (stopped) return;
-            setFailed(true);
-            setLayers((prev) => ({ ...prev, depth: false }));
+            setFailed(latest.current.layers);
+            setLayers((prev) => ({ ...prev, depth: false, interval: 0 }));
           },
-          { hover: show },
+          {
+            hover: show,
+            imageryError: () => {
+              if (stopped) return;
+              setImageFailed(true);
+              setLayers((prev) => ({ ...prev, satellite: false }));
+            },
+          },
         );
         controls.current = api;
         api.layers(latest.current.layers);
@@ -314,7 +323,8 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     controls.current?.region(center, Math.max(0, Math.log2((6000 * latitudeFactor) / radius)));
   }
   function patch(values: Partial<Layers>) {
-    setFailed(false);
+    if (values.satellite !== undefined) setImageFailed(false);
+    if (values.depth !== undefined || values.interval !== undefined) setFailed(null);
     setLayers((prev) => ({ ...prev, ...values }));
   }
   return (
@@ -354,7 +364,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           </button>
           <button
             disabled={!!state}
-            onClick={() => mapPng(host.current, name).catch((e) => notify(e.message))}
+            onClick={() => mapPng(host.current, name, mapStyle(layers)).catch((e) => notify(e.message))}
           >
             <Download size={15} />
             Map PNG
@@ -375,10 +385,18 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
       <section className="panel atlas" aria-label="World map">
         <div className="atlas-top">
           <div className="layer-actions" role="group" aria-label="Map layers">
-            <button aria-pressed={layers.depth} onClick={() => patch({ depth: !layers.depth })}>
-              <Waves size={17} />
-              Bathymetry
-            </button>
+            <label className="map-style">
+              <LayersIcon size={16} aria-hidden="true" />
+              <select
+                aria-label="Map style"
+                value={mapStyle(layers)}
+                onChange={(e) => patch(styleLayers(e.target.value))}
+              >
+                {['Bathymetry', 'Hybrid', 'Satellite', 'Outline'].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
             <button aria-pressed={layers.names} onClick={() => patch({ names: !layers.names })}>
               <Type size={15} />
               Labels
@@ -424,10 +442,14 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
         </div>
         {settings && (
           <div className="terrain-settings">
+            {!layers.depth && (
+              <small>Choose Bathymetry or Hybrid for depth colors and shading.</small>
+            )}
             <label>
               Palette
               <select
                 aria-label="Palette"
+                disabled={!layers.depth}
                 value={layers.palette}
                 onChange={(e) => patch({ depth: true, palette: e.target.value })}
               >
@@ -440,8 +462,9 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
               Contours
               <select
                 aria-label="Contours"
+                disabled={!layers.depth && !layers.satellite}
                 value={layers.interval}
-                onChange={(e) => patch({ depth: true, interval: +e.target.value })}
+                onChange={(e) => patch({ interval: +e.target.value })}
               >
                 {[0, 500, 1000, 2000].map((interval) => (
                   <option key={interval} value={interval}>
@@ -454,6 +477,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
               Hillshading · {layers.shade}%
               <input
                 aria-label="Hillshading"
+                disabled={!layers.depth}
                 type="range"
                 step={10}
                 max={150}
@@ -465,6 +489,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
               Opacity · {layers.opacity}%
               <input
                 aria-label="Opacity"
+                disabled={!layers.depth}
                 type="range"
                 step={5}
                 value={layers.opacity}
@@ -491,13 +516,26 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           {active && <span className="feature-label">{titleOf(active)}</span>}
           {state && <span className="map-loading">{state}</span>}
         </div>
+        {imageFailed && (
+          <div className="tile-warning" role="status">
+            Satellite imagery unavailable. <button onClick={() => patch({ satellite: true })}>Retry imagery</button>
+          </div>
+        )}
         {failed && (
           <div className="tile-warning" role="status">
-            Depth colors unavailable. <button onClick={() => patch({ depth: true })}>Retry layer</button>
+            Depth layer unavailable.{' '}
+            <button onClick={() => patch({ depth: failed.depth, interval: failed.interval })}>Retry layer</button>
           </div>
         )}
         {layers.depth && !state && (
           <DepthLegend elevation={mode === 'lookup' ? elevation : undefined} palette={layers.palette} />
+        )}
+        {layers.satellite && (
+          <div className="imagery-credit">
+            <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/"
+               target="_blank" rel="noreferrer">NASA Earth Observatory</a>
+            <span>Blue Marble · August 2004 composite{layers.depth ? ' · Land only' : ' · Deep ocean shown in uniform blue'}</span>
+          </div>
         )}
         <div className={'atlas-bottom' + (layers.inspect ? ' inspect' : '')}>
           <span className="hover" ref={hover} />
@@ -599,7 +637,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           <h2>Saved views</h2>
           {saved.map(({ title, view }, i) => (
             <div key={i}>
-              <button onClick={() => openView(view)}>{title}</button>
+              <button onClick={() => openView(view)}>{title} · {mapStyle(view.layers)}</button>
               <button aria-label={'Remove ' + title} onClick={() => store(saved.filter((_, j) => i !== j))}>
                 ×
               </button>

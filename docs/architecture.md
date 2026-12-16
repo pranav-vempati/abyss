@@ -36,6 +36,16 @@ Each image at `public/atlas/relief/{z}/{x}-{y}.webp` covers a 256 CSS-pixel tile
 
 The depth stops in `lib/atlas/depth.mjs` are shared between the renderer and the legend. Both interpolate between the same anchors. The scale gives extra space to shallow shelves. Resampling, shading, compression and differences between the map and point models make the colors approximate. Never decode numerical readings from a displayed color.
 
+## Satellite and Hybrid
+
+`scripts/satellite.mjs` checks the SHA-256 and dimensions of the [August 2004 NASA base map](../DATA.md#nasa-blue-marble-next-generation) before rendering. Each level is resampled as one world image to avoid filter seams. The script splits RGB rows into 512 × 512 WebP tiles (quality 86) and records source details, sizes and tile hashes in `public/atlas/satellite/ready.json`. The generated directory is replaced only after all tiles have been written to a staging directory. Automatic preparation uses a separate script signature and file sizes for the imagery cache.
+
+Levels 0–2 use the relief layout above. Level 3 has 16 × 8 tiles and level 4 has 32 × 16, for 682 tiles in total. The finest image spans 16,384 × 8,192 pixels. The browser loads visible tiles and a small buffer from `/atlas/satellite/{z}/{x}-{y}.webp` only when imagery is selected. Leaflet reuses level 4 at higher zooms. No external imagery service receives browser map requests.
+
+`lib/atlas/imagery.mjs` uses ordinary image tiles for Satellite. Optional contour lines use a separate transparent canvas without a depth color fill. Hybrid draws the same Natural Earth polygons used by the map, preserving holes and wrapped copies, then clips the image with the canvas `source-in` operation. Ocean pixels stay transparent so the NOAA layer below retains its colors, hillshading and contours. The map draws borders, grid, labels and tool overlays separately. A missing image removes the imagery layer and offers a retry. A failed NOAA layer can be retried independently.
+
+`lib/atlas/state.mjs` maps the two flags `depth` and `satellite` to Bathymetry, Hybrid, Satellite or Outline. Only the flags change when a style is selected. Terrain settings survive a round trip through a style that does not use them. Older views without the imagery flag default to `satellite: false`, retaining the v0.3 storage key and links.
+
 ## Extending the map
 
 To revise the palette, edit the stops and regenerate the data. To add higher-resolution sources, define the grid registration, coordinate origin, nodata handling, provenance and distribution terms first. Keep visual tiles separate from numerical sampling so changes to the palette cannot change reported values.
@@ -58,4 +68,4 @@ Cursor inspection requests only the local block under the pointer after a short 
 
 Up to 40 saved views live in localStorage under `abyss.saved.v3`. The same validated state travels in a shared URL fragment. Zoom is relative to the fitted world width. A smaller viewport can display less detail. A shared view contains the selected point and unit, viewport, active mode, terrain layers and the active mode's pinned feature or waypoints. Transient hover, chart cursor, search filters and chart height are excluded. Feature references use the snapshot's layer, feature and object IDs, which may change on a catalog refresh.
 
-Map PNG export composites same-origin Leaflet tiles, labels, the marker and the exploration overlay, then adds attribution. Profile PNG export uses the chart canvas and includes axes, source and vertical exaggeration. Neither requires an external screenshot service.
+Map PNG export composites same-origin Leaflet tiles, labels, the marker and the exploration overlay, then adds the style name and attribution. Hybrid and Satellite include a NASA credit with the composite date. Wait for visible tiles to load before exporting. Profile PNG export uses the chart canvas and includes axes, source and vertical exaggeration. Neither requires an external screenshot service.

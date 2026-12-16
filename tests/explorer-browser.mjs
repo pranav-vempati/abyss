@@ -70,6 +70,9 @@ export async function verifyExplorer(browser, url) {
     await pick.click();
     await page.getByRole('heading', { name: 'Axial Seamount' }).waitFor();
     await chart.waitFor();
+    const style = page.getByLabel('Map style');
+    await style.selectOption('Hybrid');
+    await page.locator('.hybrid .leaflet-tile-loaded').first().waitFor();
     await button('Save').click();
     await page.locator('.saved').waitFor();
     await button('Terrain settings').click();
@@ -92,6 +95,7 @@ export async function verifyExplorer(browser, url) {
     await page.goto(link);
     await page.getByRole('heading', { name: 'Axial Seamount' }).waitFor();
     await terrainReady();
+    assert.equal(await style.inputValue(), 'Hybrid');
     await button('Terrain settings').click();
     assert.equal(await page.getByLabel('Palette').inputValue(), 'Grayscale');
     assert.equal(await page.getByLabel('Contours').inputValue(), '2000');
@@ -120,6 +124,7 @@ export async function verifyExplorer(browser, url) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('.saved button').first().click();
     await page.getByRole('heading', { name: 'Axial Seamount' }).waitFor();
+    assert.equal(await style.inputValue(), 'Hybrid');
     await button('Remove Axial Seamount').click();
     await page.locator('.saved').waitFor({ state: 'detached' });
     await button('Depth').click();

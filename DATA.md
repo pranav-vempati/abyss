@@ -21,6 +21,18 @@ NOAA National Geophysical Data Center historic ETOPO5 global relief model.
 
 The source grid contains 2160 rows and 4320 columns, encoded as big-endian signed 16-bit meter values, starting at 90° N and 0° E. Columns advance east; rows advance south. The original file has no South Pole row; sampling clamps to the last available row. The preparation script checks the pinned original SHA-256 and partitions the grid into 30° x 30° tiles without changing elevations. Generated assets are not committed. This data is sourced separately under NOAA's terms, not relicensed by the project.
 
+## NASA Blue Marble Next Generation
+
+Imagery courtesy of **NASA Earth Observatory**. Blue Marble Next Generation by Reto Stöckli, based on MODIS observations. Abyss uses the August 2004 base map without added shaded relief or bathymetry.
+
+- [NASA base map collection](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/) and [original 21,600 × 10,800 JPEG](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/august/world.200408.3x21600x10800.jpg)
+- [Composite method and limitations](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) and [NASA imagery guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+- Original SHA-256 `926be7253be90a1fd57071a33afbfe7a712a2dfe0d5b5b4602bc5dfbcfdc2c89`
+
+This is a historical monthly composite. Cloud removal and gap filling combine observations, and NASA fills the deep ocean with uniform blue. Water color cannot establish depth. The image cannot show current ice, weather, water conditions or recent coastal changes. The source spacing is about 1.85 km at the equator and the finest rendered level is about 2.45 km. Zooming further enlarges the same pixels.
+
+Abyss resizes and compresses the image. Hybrid clips it to the Natural Earth land polygons and displays NOAA relief offshore. Those shorelines can disagree with the image, particularly around islands, inland water, estuaries and ice. Satellite displays the entire composite. Neither rendering changes the elevations used for readings or profiles. Keep the NASA credit with reproduced imagery. No NASA endorsement is implied.
+
 ## Natural Earth
 
 Made with [Natural Earth](https://www.naturalearthdata.com/), whose vector data is [public domain](https://www.naturalearthdata.com/about/terms-of-use/). Abyss uses the countries-50m dataset redistributed by [world-atlas 2.0.2](https://github.com/topojson/world-atlas). The map is for geographic orientation and is not an authoritative boundary or shoreline product.
@@ -31,7 +43,7 @@ The bathymetric layer uses the historical ETOPO5 grid documented above. The buil
 
 The numerical backup retains the unmodified source samples. The selected point can differ from the underlying map color, particularly near coastlines, steep gradients and ice margins. See [rendering and registration](docs/architecture.md) for the method and [verification](docs/verification.md) for reproducibility checks.
 
-## Named features in v0.3
+## Named features
 
 **IHO-IOC GEBCO Gazetteer of Undersea Feature Names, [www.gebco.net](https://www.gebco.net/data-products/undersea-feature-names)**
 

@@ -84,3 +84,47 @@ for (const [x, y, d] of [
   assert.deepEqual([...quadrants.subarray(offset, offset + 3)], colorForDepth(d));
 }
 console.log('North, south, east and west are correctly oriented.');
+
+const satellite = 'public/atlas/satellite/';
+const manifest = JSON.parse(await readFile(satellite + 'ready.json', 'utf8'));
+assert.equal(manifest.sha256, '926be7253be90a1fd57071a33afbfe7a712a2dfe0d5b5b4602bc5dfbcfdc2c89');
+assert.equal(manifest.files.length, 682);
+const checksums = new Map(manifest.files.map(([name, , digest]) => [name, digest]));
+const jpeg = process.env.ABYSS_BLUE_MARBLE;
+if (jpeg) assert.equal(createHash('sha256').update(await readFile(jpeg)).digest('hex'), manifest.sha256);
+for (let z = 0; z <= 4; z++) {
+  const rows = 2 ** z, width = 1024 * rows;
+  const reference = jpeg && await sharp(jpeg).resize(width, width / 2).raw().toBuffer();
+  const landmarks = [
+    [24, 20, (r, g, b) => r > g && g > b && r > 130, 'Sahara'],
+    [0, -140, (r, g, b) => b > r && b > g && r < 30, 'central Pacific'],
+    [-80, 80, (r, g, b) => Math.min(r, g, b) > 140, 'Antarctica'],
+  ];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < rows * 2; x++) {
+      const name = z + '/' + x + '-' + y + '.webp';
+      const file = await readFile(satellite + name);
+      assert.equal(createHash('sha256').update(file).digest('hex'), checksums.get(name), name);
+      const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+      assert.deepEqual([info.width, info.height, info.channels], [512, 512, 3]);
+      for (const [lat, lon, valid, label] of landmarks) {
+        const u = Math.floor((lon + 180) * width / 360) - 512 * x;
+        const v = Math.floor((90 - lat) * width / 360) - 512 * y;
+        if (u < 0 || v < 0 || u >= 512 || v >= 512) continue;
+        const i = (512 * v + u) * 3;
+        assert.ok(valid(data[i], data[i + 1], data[i + 2]), label + ' registration at ' + name);
+      }
+      if (reference) {
+        let error = 0;
+        for (let v = 0; v < 512; v += 8) {
+          const base = ((y * 512 + v) * width + x * 512) * 3;
+          for (let u = 0; u < 512 * 3; u += 24)
+            for (let k = 0; k < 3; k++)
+              error += Math.abs(reference[base + u + k] - data[v * 1536 + u + k]);
+        }
+        assert.ok(error / (64 * 64 * 3) < 12, 'Satellite raster mismatch at ' + name);
+      }
+    }
+  }
+}
+console.log('All 682 Blue Marble tiles passed checksums, decoding and geographic registration.');
