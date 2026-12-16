@@ -8,6 +8,7 @@ The MIT license at the root applies to original Abyss application code. Third-pa
 | world-atlas | 2.0.2 | ISC-style permissive license; [notice](notices/world-atlas.txt) |
 | Natural Earth | 1:50m data within world-atlas | Public domain; see [terms](https://www.naturalearthdata.com/about/terms-of-use/) |
 | NOAA ETOPO 2022 | 15 arc-second | CC0-1.0; source service terms and accuracy disclaimers in [DATA.md](DATA.md) |
+| [IHO-IOC GEBCO Gazetteer of Undersea Feature Names, www.gebco.net](https://www.gebco.net/data-products/undersea-feature-names) | 2026-12-16 snapshot | IHO DCDB, GEBCO and NOAA NCEI. See [data source and acknowledgment](DATA.md) |
 | NOAA ETOPO5 | Historical 5 arc-minute | NOAA source data, fetched separately; see [DATA.md](DATA.md) |
 | Lucide | 1.31.0 | ISC and applicable Feather notices; [notice](notices/Lucide.txt) |
 | Next.js | See package-lock.json | MIT |

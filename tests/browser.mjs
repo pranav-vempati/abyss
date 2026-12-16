@@ -1,3 +1,4 @@
+import {verifyExplorer} from './explorer-browser.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -86,6 +87,7 @@ try {
     console.log('Map, legend, layers and lookups passed at '+width+'px.');
     await page.close();
   }
+  await verifyExplorer(browser,url);
 } finally {
   if(browser) await browser.close();
   if(server.exitCode===null){const exit=once(server,'exit');server.kill();await exit;}

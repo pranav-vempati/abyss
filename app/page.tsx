@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fallbackAddress } from "../lib/atlas/depth.mjs";
+import type {Mode} from "./Explorer";
 import WorldMap from "./WorldMap";
 
 type Reading = { elevation: number; lat: number; lon: number; source: string; grid: string; method: string; sourceUrl: string };
@@ -45,6 +46,7 @@ function valueFor(meters: number, unit: Unit) {
 }
 
 export default function Page() {
+  const [mode,setMode]=useState<Mode>("lookup");
   const [lat, setLat] = useState("45");
   const [lon, setLon] = useState("-150");
   const [reading, setReading] = useState<Reading | null>(()=>preset(45,-150));
@@ -115,12 +117,13 @@ export default function Page() {
   return <div className="shell">
     <header className="top">
       <a className="wordmark" href="/" aria-label="Abyss home"><span className="mark"><span/><span/><span/></span>abyss<span className="logo-dot">.</span></a>
-      <span className="top-label">Ocean depth explorer</span>
+      <span className="top-label">Interactive seafloor atlas</span>
     </header>
     <main>
-      <section className="intro"><h1>How deep is the ocean here?</h1><p>Enter coordinates or tap the map to look up the seafloor depth.</p></section>
+      <section className="intro"><h1>{mode==="lookup"?"How deep is the ocean here?":mode==="explore"?"Explore the seafloor":"Trace a seafloor profile"}</h1>
+        <p>{mode==="lookup"?"Enter coordinates or tap the map to look up the seafloor depth.":mode==="explore"?"Hover to preview a feature, or tap to pin its cross-section.":"Select points to measure distance and see the terrain between them."}</p></section>
       <div className="workspace">
-        <section className="panel inputs" aria-label="Coordinate lookup">
+        <section hidden={mode!=="lookup"} className="panel inputs" aria-label="Coordinate lookup">
 
           <form onSubmit={e => { e.preventDefault(); void lookup(lat, lon); }}>
             <div className="entry"><label htmlFor="lat">Latitude</label>
@@ -133,8 +136,8 @@ export default function Page() {
           </form>
           <div className="examples"><h3>Explore a point</h3><div className="chips">{examples.map(ex => <button key={ex.label} type="button" onClick={() => choose(ex.lat, ex.lon)}>{ex.label}</button>)}</div></div>
         </section>
-        <WorldMap elevation={reading?.elevation} point={point} choose={choose} label={coordText(point.lat,point.lon)} />
-        <section className="panel result" aria-label="Depth result">
+        <WorldMap mode={mode} setMode={setMode} unit={unit} setUnit={setUnit} elevation={reading?.elevation} point={point} choose={choose} label={coordText(point.lat,point.lon)} />
+        <section hidden={mode!=="lookup"} className="panel result" aria-label="Depth result">
           <div className="result-top"><span className="eyebrow">{reading?.elevation !== undefined && reading.elevation >= 0 ? "Elevation" : "Estimated depth"}</span><div className="switch" aria-label="Primary unit">{units.map(u => <button key={u} type="button" aria-pressed={u === unit} onClick={() => setUnit(u)}>{u}</button>)}</div></div>
           <div className="where"><i/>{coordText(point.lat,point.lon)}</div>
           <div className="result-main" aria-live="polite" aria-atomic="true">
@@ -147,7 +150,7 @@ export default function Page() {
           <div className="result-footer"><div><span className={reading?.source.includes("coarse")?"source coarse":"source"}>{reading ? reading.source : "NOAA global relief data"}</span><span className="resolution">{reading ? reading.grid : "ETOPO 2022 · 15 arc-second grid"}</span></div>{reading && <button className="copy" onClick={copy}>{copied ? "Copied" : "Copy result"}</button>}</div>
         </section>
       </div>
-      {recent.length > 0 && <section className="recent"><div className="recent-heading"><h2>Recent lookups</h2><button onClick={()=>{setRecent([]); try { localStorage.removeItem("abyss.recent"); } catch {}}}>Clear</button></div>
+      {mode==="lookup" && recent.length > 0 && <section className="recent"><div className="recent-heading"><h2>Recent lookups</h2><button onClick={()=>{setRecent([]); try { localStorage.removeItem("abyss.recent"); } catch {}}}>Clear</button></div>
         <div className="history">{recent.map(r=><button key={r.lat+","+r.lon} className="history-row" onClick={()=>choose(r.lat,r.lon)}><span>{coordText(r.lat,r.lon)}</span><strong>{fmt(Math.abs(r.elevation))} m <small>{r.elevation<0?"below":r.elevation>0?"above":"at"} sea level</small></strong></button>)}</div>
       </section>}
       <footer><p>Approximate grid values, not a sounding at the exact point. Negative elevations may also occur on land below sea level. Not for navigation.</p><a href={reading?.sourceUrl || "https://www.ncei.noaa.gov/products/etopo-global-relief-model"} target="_blank" rel="noreferrer">About the dataset</a></footer>
