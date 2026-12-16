@@ -1,0 +1,30 @@
+{
+  "name": "abyss-ocean-depth",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Explore the world's seafloor with coordinate-based bathymetry lookups.",
+  "type": "module",
+  "engines": {"node": ">=22.13.0"},
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "data:prepare": "node scripts/prepare-data.mjs"
+  },
+  "dependencies": {
+    "leaflet": "1.9.4",
+    "lucide-react": "1.31.0",
+    "next": "16.3.4",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "world-atlas": "2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3"
+  }
+}

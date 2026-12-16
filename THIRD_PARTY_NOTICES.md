@@ -1,0 +1,17 @@
+# Third-party notices
+
+The MIT license at the root applies to original Abyss application code. Third-party data and code retain their original licenses.
+
+| Component | Version | License or terms |
+| --- | --- | --- |
+| Leaflet | 1.9.4 | BSD-2-Clause; [notice](notices/Leaflet.txt) |
+| world-atlas | 2.0.2 | ISC-style permissive license; [notice](notices/world-atlas.txt) |
+| Natural Earth | 1:50m data within world-atlas | Public domain; see [terms](https://www.naturalearthdata.com/about/terms-of-use/) |
+| NOAA ETOPO 2022 | 15 arc-second | CC0-1.0; source service terms and accuracy disclaimers in [DATA.md](DATA.md) |
+| NOAA ETOPO5 | Historical 5 arc-minute | NOAA source data, fetched separately; see [DATA.md](DATA.md) |
+| Lucide | 1.31.0 | ISC and applicable Feather notices; [notice](notices/Lucide.txt) |
+| Next.js | See package-lock.json | MIT |
+| React and React DOM | See package-lock.json | MIT |
+| TypeScript | See package-lock.json | Apache-2.0 |
+
+The complete dependency graph and exact package versions are recorded in package-lock.json. Installed dependencies carry their own license files. Retain applicable license notices when redistributing compiled assets or dependencies. No NOAA logos are used.
