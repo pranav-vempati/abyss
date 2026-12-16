@@ -39,3 +39,23 @@ The depth stops in `lib/atlas/depth.mjs` are shared between the renderer and the
 ## Extending the map
 
 To revise the palette, edit the stops and regenerate the data. To add higher-resolution sources, define the grid registration, coordinate origin, nodata handling, provenance and distribution terms first. Keep visual tiles separate from numerical sampling so changes to the palette cannot change reported values.
+
+## Feature Explorer and profiles
+
+The catalog refresh script queries all three [source layers](../DATA.md) by type and stores a gzipped snapshot in `lib/atlas/catalog.json.gz`. Preparation expands it to `public/atlas/catalog.json`. Only entering exploration mode loads that asset in the browser. The overlay projects geometry into screen-space paths, wraps each part across the date line, and uses the same paths for picking. It suppresses small shapes at low zoom to keep the map readable. All entries remain searchable by name and type.
+
+A hover preview lasts until the pointer leaves. Clicking or tapping pins the selected item. The keyboard-accessible list centers the map on the chosen feature. For a point, the default cut runs east–west. A line uses a perpendicular cut halfway along its longest part. A polygon uses the midpoint of the widest interior span at the middle latitude of the ring with the largest perimeter. These are representative sections with type-dependent half-lengths of 130–650 km. They can cross other terrain or land. Only the cut uses the A and B labels.
+
+Custom profiles join consecutive waypoints using spherical great-circle legs with a mean Earth radius of 6,371.0088 km. Longitude wraps at the antimeridian. A leg between exact antipodes has no unique direction. Add an intermediate point to specify the route. Duplicate points contribute no distance. Sampling targets roughly 8 km and increases spacing for long routes, capping work near 1,200 intervals plus waypoint rounding. Each vertex is preserved. Cached ETOPO5 blocks supply signed nearest-node values. The chart uses cumulative distance on its horizontal axis. Its vertical exaggeration equals horizontal meters per plot pixel divided by vertical meters per plot pixel.
+
+## Terrain controls
+
+The 42 default WebP tiles have 42 matching gzip-compressed 513 × 513 little-endian signed 16-bit height grids. Bilinear resampling places samples on tile edges so adjacent tiles share nodes. In custom styles the browser averages the four corners of each cell for depth, uses a shared palette lookup table, and scales the diagonal relief lighting. Marching squares interpolates depth contour crossings and resolves ambiguous cells using the mean center height. Contours at wide zoom levels can omit narrow features. Styling and opacity leave numerical sampling unchanged.
+
+Cursor inspection requests only the local block under the pointer after a short pause. The browser coalesces in-flight reads and evicts the oldest cached entries. It discards stale hover and profile results. Feature names, map boundaries and chart exports should be interpreted with the [source limitations](../DATA.md).
+
+## Views and output
+
+Up to 40 saved views live in localStorage under `abyss.saved.v3`. The same validated state travels in a shared URL fragment. Zoom is relative to the fitted world width. A smaller viewport can display less detail. A shared view contains the selected point and unit, viewport, active mode, terrain layers and the active mode's pinned feature or waypoints. Transient hover, chart cursor, search filters and chart height are excluded. Feature references use the snapshot's layer, feature and object IDs, which may change on a catalog refresh.
+
+Map PNG export composites same-origin Leaflet tiles, labels, the marker and the exploration overlay, then adds attribution. Profile PNG export uses the chart canvas and includes axes, source and vertical exaggeration. Neither requires an external screenshot service.

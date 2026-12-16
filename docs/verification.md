@@ -38,3 +38,13 @@ Expect a signed elevation and source metadata for the first request when NOAA is
 - **Only coarse results** — Check outbound access to both ERDDAP hosts from the server. The client loads local backup data after the route fails.
 - **Missing native image libraries** — Install dependencies on the build platform with development and optional dependencies enabled. The renderer uses sharp.
 - **Unexpected coastline colors** — The historical relief model and the Natural Earth shoreline have different resolutions and vintages. Small islands, ice margins and narrow coastal features can disagree.
+
+## GitHub Actions
+
+[Verify Abyss](../.github/workflows/verify.yml) runs for pull requests, pushes to main and manual dispatch. Jobs have read-only contents access, use no application secrets and do not deploy or merge code. Newer runs on the same ref cancel superseded runs.
+
+- **Node 22 and 24** independently install from the lockfile, run the unit suite and check TypeScript. Coverage includes palette anchors, contour saddles, polar and dateline paths, multi-leg distances, sharing validation, cache behavior and a section through every catalog record.
+- **Data and browser integration** uses Node 24. It downloads the original NOAA file with retries and verifies its pinned checksum. The tile suite reconstructs the full source from 72 blocks, checks 42 decoded WebP images, compares registered nodes in 42 custom terrain grids and exercises a synthetic orientation test. The job builds the production app and runs Chromium against a local server.
+- **Interaction coverage** includes the original four layout widths and dedicated desktop and touch-sized scenarios. They cover opt-in catalog loading, hover, pinning, type filters, local elevation sampling, terrain styles, PNG decoding, link restoration, bookmarks, keyboard chart inspection, map clicks, dateline measurement, undo and reset.
+
+The integration job needs access to npm, NOAA and the Playwright browser distribution. If an upstream service fails, inspect the failing step and rerun when available. The independent unit and type checks do not require a NOAA download. A passing workflow is evidence of software behavior, not validation of the accuracy of a particular sounding.

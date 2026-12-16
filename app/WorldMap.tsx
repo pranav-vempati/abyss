@@ -1,87 +1,612 @@
-"use client";
-import {useEffect, useRef, useState} from "react";
-import {Crosshair, Globe2, Grid3X3, Minus, Plus, Type, Waves} from "lucide-react";
-import {gradient, positionForDepth, stops} from "../lib/atlas/depth.mjs";
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Crosshair,
+  Globe2,
+  Grid3X3,
+  Minus,
+  Plus,
+  Type,
+  Waves,
+  MapPin,
+  Mountain,
+  Route,
+  Bookmark,
+  Link2,
+  Download,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { positionForDepth, stops } from '../lib/atlas/depth.mjs';
 
-type Point = {lat: number; lon: number};
-type Layers = {depth: boolean; names: boolean; grid: boolean};
-type MapControls = {
-  select: (p: Point) => void;
-  zoom: (d: number) => void;
-  fit: () => void;
-  focus: () => void;
-  layers: (layers: Layers) => void;
-  remove: () => void;
+import { defaults, readView } from '../lib/atlas/state.mjs';
+import { descriptions, section, titleOf, transect } from '../lib/atlas/geo.mjs';
+import { palettes, ramp } from '../lib/atlas/terrain.mjs';
+import { mapPng } from '../lib/atlas/export.mjs';
+import { Finder, sortFeatures, Vertices, type Feature, type Mode } from './Explorer';
+import Profile, { type Point } from './Profile';
+
+type Unit = 'm' | 'ft' | 'mi';
+type Layers = typeof defaults;
+type MapControls = ReturnType<typeof import('../lib/atlas/map.mjs').mount>;
+type View = {
+  mode: Mode;
+  point: Point;
+  unit: Unit;
+  layers: Layers;
+  center: Point;
+  zoom: number;
+  feature: string;
+  vertices: Point[];
 };
+type Saved = { title: string; view: View };
 
-function DepthLegend({elevation}: {elevation?: number}) {
+function DepthLegend({ elevation, palette }: { elevation?: number; palette: string }) {
   const depth = elevation !== undefined && elevation < 0 ? -elevation : null;
-  return <div className="depth-legend" role="group" aria-label="Depth in meters">
-    <div className="legend-caption">
-      <strong>Depth (m)</strong>
-      <a href="https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/" target="_blank" rel="noreferrer">NOAA ETOPO5 · 5′ grid</a>
+  return (
+    <div className="depth-legend" role="group" aria-label="Depth in meters">
+      <div className="legend-caption">
+        <strong>Depth (m)</strong>
+        <a
+          href="https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          NOAA ETOPO5 · 5′ grid
+        </a>
+      </div>
+      <div className="ramp" style={{ backgroundImage: ramp(palette) }}>
+        {stops.map((s) => (
+          <span key={s.depth} className="tick" style={{ left: s.position + '%' }}>
+            {s.depth.toLocaleString('en-US')}
+          </span>
+        ))}
+        {depth !== null && (
+          <span
+            className="depth-indicator"
+            style={{ left: positionForDepth(depth) + '%' }}
+            title={'Selected depth · ' + depth.toLocaleString('en-US') + ' m'}
+          />
+        )}
+      </div>
     </div>
-    <div className="ramp" style={{backgroundImage: gradient}}>
-      {stops.map(s => <span key={s.depth} className="tick" style={{left:s.position+"%"}}>{s.depth.toLocaleString("en-US")}</span>)}
-      {depth !== null && <span className="depth-indicator" style={{left: positionForDepth(depth)+"%"}}
-        title={"Selected depth · "+depth.toLocaleString("en-US")+" m"}/>}
-    </div>
-  </div>;
+  );
 }
 
-type Props = { point: Point; label: string; elevation?: number; choose: (a: number,b: number) => void };
-export default function WorldMap({point, label, elevation, choose}: Props) {
-  const host=useRef<HTMLDivElement>(null), hover=useRef<HTMLSpanElement>(null);
-  const controls=useRef<MapControls|null>(null);
-  const [state,setState]=useState("Loading map…");
-  const [failed,setFailed]=useState(false);
-  const [layers,setLayers]=useState<Layers>({depth:true,names:true,grid:false});
-  const latest=useRef({point,choose,layers});
-  useEffect(()=>{latest.current={point,choose,layers}},[point,choose,layers]);
-  useEffect(()=>{
-    let stopped=false;
-    import("../lib/atlas/map.mjs").then(mod=>{
-      if(stopped)return;
-      const api:MapControls=mod.mount(host.current,latest.current.point,
-        (a:number,b:number)=>latest.current.choose(a,b),hover.current,()=>{
-          if(stopped)return;
-          setFailed(true);
-          setLayers(prev=>({...prev,depth:false}));
-        });
-      controls.current=api;
-      api.layers(latest.current.layers);
-      api.select(latest.current.point);
-      setState("");
-    }).catch((e)=>{console.error(e);if(!stopped)setState("Map unavailable. Refresh to try again.")});
-    return ()=>{stopped=true;controls.current?.remove();controls.current=null;};
-  },[]);
-  useEffect(()=>{controls.current?.select(point)},[point]);
-  useEffect(()=>{controls.current?.layers(layers)},[layers]);
+type Props = {
+  point: Point;
+  label: string;
+  elevation?: number;
+  choose: (a: number, b: number) => void;
+  mode: Mode;
+  setMode: (mode: Mode) => void;
+  unit: Unit;
+  setUnit: (u: Unit) => void;
+};
+const regions = [
+  ['North Pacific', 38, 180, 1.55],
+  ['South Pacific', -32, -135, 1.45],
+  ['Atlantic', 10, -32, 1.3],
+  ['Indian', -23, 80, 1.4],
+  ['Arctic', 75, 10, 2.5],
+  ['Southern', -65, 40, 1.95],
+] as const;
+const modes = [
+  ['lookup', 'Depth', MapPin],
+  ['explore', 'Feature Explorer', Mountain],
+  ['profile', 'Profile', Route],
+] as const;
+const storageKey = 'abyss.saved.v3';
 
-  function toggle(key: keyof Layers) {
-    if(key==="depth")setFailed(false);
-    setLayers(prev=>({...prev,[key]:!prev[key]}));
+export default function WorldMap({ point, label, elevation, choose, mode, setMode, unit, setUnit }: Props) {
+  const host = useRef<HTMLDivElement>(null),
+    hover = useRef<HTMLSpanElement>(null);
+  const controls = useRef<MapControls | null>(null);
+  const [state, setState] = useState('Loading map…');
+  const [failed, setFailed] = useState(false);
+  const [layers, setLayers] = useState<Layers>(defaults);
+  const [settings, setSettings] = useState(false);
+  const [catalog, setCatalog] = useState<Feature[]>([]);
+  const [catalogError, setCatalogError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [pinned, pin] = useState('');
+  const [preview, show] = useState('');
+  const [vertices, setVertices] = useState<Point[]>([]);
+  const [cursor, mark] = useState<Point | null>(null);
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [message, notify] = useState('');
+  const [restore, setRestore] = useState<View | null>(null);
+  const [link, setLink] = useState('');
+  const active = mode === 'explore' ? catalog.find((f) => f.id === (pinned || preview)) : undefined;
+  const cut = useMemo(() => (active ? section(active) : null), [active]);
+  const route = useMemo(
+    () => transect(mode === 'profile' ? vertices : cut?.points || []),
+    [vertices, cut, mode],
+  );
+  const overlay = useMemo(
+    () => ({ active, items: catalog, mode, route, vertices, cursor }),
+    [active, catalog, mode, route, vertices, cursor],
+  );
+  const latest = useRef({ point, choose, layers, overlay });
+  useEffect(() => {
+    latest.current = { point, choose, layers, overlay };
+  }, [point, choose, layers, overlay]);
+
+  function openView(view: View) {
+    choose(view.point.lat, view.point.lon);
+    setUnit(view.unit);
+    setLayers(view.layers);
+    setFailed(false);
+    setMode(view.mode);
+    show('');
+    pin(view.feature);
+    setVertices(view.vertices);
+    setRestore(view);
   }
-  return <section className="panel atlas" aria-label="World map">
-    <div className="atlas-top">
-      <div className="layer-actions" role="group" aria-label="Map layers">
-        <button aria-pressed={layers.depth} onClick={()=>toggle("depth")}><Waves size={17}/>Bathymetry</button>
-        <button aria-pressed={layers.names} onClick={()=>toggle("names")}><Type size={15}/>Labels</button>
-        <button aria-pressed={layers.grid} onClick={()=>toggle("grid")}><Grid3X3 size={15}/>Grid</button>
+
+  useEffect(() => {
+    try {
+      const bookmarks = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      if (Array.isArray(bookmarks))
+        setSaved(
+          bookmarks
+            .filter((b) => typeof b?.title === 'string' && readView(JSON.stringify(b.view)))
+            .slice(0, 40),
+        );
+    } catch {}
+    function readHash() {
+      const query = new URLSearchParams(location.hash.slice(1)).get('view');
+      if (query) {
+        const view = readView(query);
+        if (view) openView(view);
+        else notify('The shared view is invalid.');
+      }
+    }
+    readHash();
+    window.addEventListener('hashchange', readHash);
+    let stopped = false;
+    import('../lib/atlas/map.mjs')
+      .then((mod) => {
+        if (stopped) return;
+        const api = mod.mount(
+          host.current,
+          latest.current.point,
+          (lat: number, lon: number, id: string) => {
+            const { overlay, choose } = latest.current;
+            if (overlay.mode === 'lookup') choose(lat, lon);
+            if (overlay.mode === 'explore') {
+              show('');
+              pin(id);
+            }
+            if (overlay.mode === 'profile')
+              setVertices((points) => (points.length < 16 ? [...points, { lat, lon }] : points));
+          },
+          hover.current,
+          () => {
+            if (stopped) return;
+            setFailed(true);
+            setLayers((prev) => ({ ...prev, depth: false }));
+          },
+          { hover: show },
+        );
+        controls.current = api;
+        api.layers(latest.current.layers);
+        api.select(latest.current.point);
+        api.overlay(latest.current.overlay);
+        setState('');
+      })
+      .catch((e) => {
+        console.error(e);
+        if (!stopped) setState('Map unavailable. Refresh to try again.');
+      });
+    return () => {
+      window.removeEventListener('hashchange', readHash);
+      stopped = true;
+      controls.current?.remove();
+      controls.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    controls.current?.select(point);
+  }, [point]);
+  useEffect(() => {
+    controls.current?.layers(layers);
+  }, [layers]);
+  useEffect(() => {
+    controls.current?.overlay(overlay);
+  }, [overlay]);
+  useEffect(() => {
+    if (restore && !state && controls.current) {
+      controls.current.restore(restore);
+      setRestore(null);
+    }
+  }, [restore, state]);
+  useEffect(() => {
+    if (mode !== 'explore' || catalog.length) return;
+    const controller = new AbortController();
+    setCatalogError(false);
+    fetch('/atlas/catalog.json', { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw Error('No catalog');
+        return response.json();
+      })
+      .then(({ catalog }) => {
+        if (!controller.signal.aborted) setCatalog(sortFeatures(catalog));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalogError(true);
+      });
+    return () => controller.abort();
+  }, [mode, attempt, catalog.length]);
+  useEffect(() => {
+    if (message) {
+      const t = setTimeout(() => notify(''), 3800);
+      return () => clearTimeout(t);
+    }
+  }, [message]);
+  const name =
+    mode === 'lookup'
+      ? label
+      : mode === 'explore'
+        ? active
+          ? titleOf(active)
+          : 'Feature Explorer'
+        : 'Profile · ' +
+          vertices.length +
+          ' points' +
+          (route.length > 1 ? ' · ' + Math.round(route.at(-1)!.km).toLocaleString('en-US') + ' km' : '');
+  function snapshot(): View {
+    return {
+      mode,
+      point,
+      unit,
+      layers,
+      feature: mode === 'explore' ? pinned : '',
+      vertices: mode === 'profile' ? vertices : [],
+      ...(controls.current?.view() ?? { center: point, zoom: 0 }),
+    };
+  }
+  function store(next: Saved[]) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaved(next);
+      return true;
+    } catch {
+      notify('Browser storage is unavailable.');
+      return false;
+    }
+  }
+  function save() {
+    const view = snapshot();
+    const list = [
+      { title: name, view },
+      ...saved.filter((b) => JSON.stringify(b.view) !== JSON.stringify(view)),
+    ];
+    if (list.length > 40) {
+      notify('Remove a saved view first (40 maximum).');
+      return;
+    }
+    if (store(list)) notify('View saved in this browser');
+  }
+  async function share() {
+    const url = new URL(location.pathname, location.origin);
+    url.hash = 'view=' + encodeURIComponent(JSON.stringify(snapshot()));
+    try {
+      await navigator.clipboard.writeText(url.href);
+      notify('View link copied');
+      setLink('');
+    } catch {
+      setLink(url.href);
+    }
+  }
+  function changeMode(next: Mode) {
+    setMode(next);
+    show('');
+    mark(null);
+    if (next === 'lookup') controls.current?.select(point);
+  }
+  function focusFeature(id: string) {
+    const feature = catalog.find((f) => f.id === id);
+    if (!feature) return;
+    pin(id);
+    show('');
+    const { center, radius } = section(feature);
+    const latitudeFactor = Math.max(0.12, Math.cos((center.lat * Math.PI) / 180));
+    controls.current?.region(center, Math.max(0, Math.log2((6000 * latitudeFactor) / radius)));
+  }
+  function patch(values: Partial<Layers>) {
+    setFailed(false);
+    setLayers((prev) => ({ ...prev, ...values }));
+  }
+  return (
+    <>
+      <div className="toolbar">
+        <div className="mode-switch" role="group" aria-label="Map tool">
+          {modes.map(([key, text, Icon]) => (
+            <button key={key} aria-pressed={mode === key} onClick={() => changeMode(key)}>
+              <Icon size={16} />
+              {text}
+            </button>
+          ))}
+        </div>
+        <div className="actions">
+          <select
+            aria-label="Jump to ocean"
+            value=""
+            onChange={(e) => {
+              const r = regions.find((v) => v[0] === e.target.value);
+              if (r) controls.current?.region({ lat: r[1], lon: r[2] }, r[3]);
+            }}
+          >
+            <option value="" disabled>
+              Oceans
+            </option>
+            {regions.map(([n]) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+          <button disabled={!!state} onClick={save}>
+            <Bookmark size={15} />
+            Save
+          </button>
+          <button disabled={!!state} onClick={share}>
+            <Link2 size={15} />
+            Copy link
+          </button>
+          <button
+            disabled={!!state}
+            onClick={() => mapPng(host.current, name).catch((e) => notify(e.message))}
+          >
+            <Download size={15} />
+            Map PNG
+          </button>
+        </div>
       </div>
-      <div className="map-actions">
-        <button title="Center on pin" aria-label="Center on pin" onClick={()=>controls.current?.focus()}><Crosshair size={18}/></button>
-        <button title="Show whole world" aria-label="Show whole world" onClick={()=>controls.current?.fit()}><Globe2 size={18}/></button>
-        <button title="Zoom out" aria-label="Zoom out" onClick={()=>controls.current?.zoom(-1)}><Minus size={18}/></button>
-        <button title="Zoom in" aria-label="Zoom in" onClick={()=>controls.current?.zoom(1)}><Plus size={18}/></button>
-      </div>
-    </div>
-    <div className="map-area">
-      <div className="map-host" ref={host} aria-label={"Interactive world map, selected point "+label}/>
-      {state&&<span className="map-loading">{state}</span>}
-    </div>
-    {failed&&<div className="tile-warning" role="status">Depth colors unavailable. <button onClick={()=>toggle("depth")}>Retry layer</button></div>}
-    {layers.depth && !state && <DepthLegend elevation={elevation}/>}
-    <div className="atlas-bottom"><span className="hover" ref={hover}/><span><a href="https://leafletjs.com/" target="_blank" rel="noreferrer">Leaflet</a> · <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a></span></div>
-  </section>;
+      {message && (
+        <div role="status" className="toast">
+          {message}
+        </div>
+      )}
+      {link && (
+        <div className="link-copy">
+          <input aria-label="View link" readOnly onFocus={(e) => e.target.select()} value={link} />
+          <button onClick={() => setLink('')}>Close</button>
+        </div>
+      )}
+      <section className="panel atlas" aria-label="World map">
+        <div className="atlas-top">
+          <div className="layer-actions" role="group" aria-label="Map layers">
+            <button aria-pressed={layers.depth} onClick={() => patch({ depth: !layers.depth })}>
+              <Waves size={17} />
+              Bathymetry
+            </button>
+            <button aria-pressed={layers.names} onClick={() => patch({ names: !layers.names })}>
+              <Type size={15} />
+              Labels
+            </button>
+            <button aria-pressed={layers.grid} onClick={() => patch({ grid: !layers.grid })}>
+              <Grid3X3 size={15} />
+              Grid
+            </button>
+            <button
+              aria-expanded={settings}
+              aria-label="Terrain settings"
+              title="Terrain settings"
+              onClick={() => setSettings(!settings)}
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+          </div>
+          <div className="map-actions">
+            <button
+              title="Center on pin"
+              aria-label="Center on pin"
+              onClick={() => {
+                changeMode('lookup');
+                controls.current?.focus();
+              }}
+            >
+              <Crosshair size={18} />
+            </button>
+            <button
+              title="Show whole world"
+              aria-label="Show whole world"
+              onClick={() => controls.current?.fit()}
+            >
+              <Globe2 size={18} />
+            </button>
+            <button title="Zoom out" aria-label="Zoom out" onClick={() => controls.current?.zoom(-1)}>
+              <Minus size={18} />
+            </button>
+            <button title="Zoom in" aria-label="Zoom in" onClick={() => controls.current?.zoom(1)}>
+              <Plus size={18} />
+            </button>
+          </div>
+        </div>
+        {settings && (
+          <div className="terrain-settings">
+            <label>
+              Palette
+              <select
+                aria-label="Palette"
+                value={layers.palette}
+                onChange={(e) => patch({ depth: true, palette: e.target.value })}
+              >
+                {Object.keys(palettes).map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Contours
+              <select
+                aria-label="Contours"
+                value={layers.interval}
+                onChange={(e) => patch({ depth: true, interval: +e.target.value })}
+              >
+                {[0, 500, 1000, 2000].map((interval) => (
+                  <option key={interval} value={interval}>
+                    {interval ? interval + ' m' : 'Off'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Hillshading · {layers.shade}%
+              <input
+                aria-label="Hillshading"
+                type="range"
+                step={10}
+                max={150}
+                value={layers.shade}
+                onChange={(e) => patch({ depth: true, shade: +e.target.value })}
+              />
+            </label>
+            <label>
+              Opacity · {layers.opacity}%
+              <input
+                aria-label="Opacity"
+                type="range"
+                step={5}
+                value={layers.opacity}
+                onChange={(e) => patch({ depth: true, opacity: +e.target.value })}
+              />
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={layers.inspect}
+                onChange={(e) => patch({ inspect: e.target.checked })}
+              />
+              Cursor elevation
+            </label>
+            <button onClick={() => patch(defaults)}>Reset layers</button>
+          </div>
+        )}
+        <div className="map-area">
+          <div
+            className="map-host"
+            ref={host}
+            aria-label={'Interactive world map, selected point ' + label}
+          />
+          {active && <span className="feature-label">{titleOf(active)}</span>}
+          {state && <span className="map-loading">{state}</span>}
+        </div>
+        {failed && (
+          <div className="tile-warning" role="status">
+            Depth colors unavailable. <button onClick={() => patch({ depth: true })}>Retry layer</button>
+          </div>
+        )}
+        {layers.depth && !state && (
+          <DepthLegend elevation={mode === 'lookup' ? elevation : undefined} palette={layers.palette} />
+        )}
+        <div className={'atlas-bottom' + (layers.inspect ? ' inspect' : '')}>
+          <span className="hover" ref={hover} />
+          <span>
+            <a href="https://leafletjs.com/" target="_blank" rel="noreferrer">
+              Leaflet
+            </a>{' '}
+            ·{' '}
+            <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
+              Natural Earth
+            </a>
+          </span>
+        </div>
+      </section>
+      {mode !== 'lookup' && (
+        <aside
+          className="panel analysis"
+          aria-label={mode === 'explore' ? 'Feature information' : 'Elevation profile'}
+        >
+          {mode === 'explore' && (
+            <>
+              <div className="inline-actions">
+                <span className="eyebrow">
+                  {active ? (pinned ? 'Pinned feature' : 'Hover preview') : 'Feature Explorer'}
+                </span>
+                {pinned && (
+                  <button
+                    onClick={() => {
+                      pin('');
+                      show('');
+                    }}
+                  >
+                    Unpin
+                  </button>
+                )}
+              </div>
+              {active ? (
+                <>
+                  <h2>{titleOf(active)}</h2>
+                  <p>{descriptions[active.type]}</p>
+                  <p className="muted">
+                    {{ points: 'Reference point', paths: 'Mapped line', rings: 'Mapped area' }[active.kind]} ·
+                    Approximate A–B cut
+                  </p>
+                </>
+              ) : (
+                <p>Choose a highlighted feature or search the gazetteer. Zoom in for smaller features.</p>
+              )}
+            </>
+          )}
+          {mode === 'profile' && (
+            <Vertices
+              points={vertices}
+              onChange={(next) => {
+                setVertices(next);
+                if (next.length > vertices.length) {
+                  const p = next.at(-1)!;
+                  controls.current?.reveal(p);
+                }
+              }}
+            />
+          )}
+          {mode === 'profile' && vertices.length > 1 && route.length < 2 && (
+            <p>Choose distinct points to measure distance.</p>
+          )}
+          {mode === 'profile' && route.length > 1 && (
+            <p className="distance">
+              Total distance · {route.at(-1)?.km.toLocaleString('en-US', { maximumFractionDigits: 2 })} km
+            </p>
+          )}
+          <Profile
+            end={mode === 'profile' ? String.fromCharCode(64 + vertices.length) : 'B'}
+            route={route}
+            title={active ? titleOf(active) : 'Seafloor profile'}
+            mark={mark}
+          />
+          {mode === 'explore' && (
+            <>
+              <Finder
+                items={catalog}
+                select={focusFeature}
+                retry={() => setAttempt((n) => n + 1)}
+                error={catalogError}
+              />
+              <a
+                className="credit"
+                href="https://www.gebco.net/data-products/undersea-feature-names"
+                target="_blank"
+                rel="noreferrer"
+              >
+                IHO-IOC GEBCO Gazetteer of Undersea Feature Names, www.gebco.net
+              </a>
+            </>
+          )}
+        </aside>
+      )}
+      {saved.length > 0 && (
+        <section className="saved">
+          <h2>Saved views</h2>
+          {saved.map(({ title, view }, i) => (
+            <div key={i}>
+              <button onClick={() => openView(view)}>{title}</button>
+              <button aria-label={'Remove ' + title} onClick={() => store(saved.filter((_, j) => i !== j))}>
+                ×
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
 }

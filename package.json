@@ -1,6 +1,6 @@
 {
   "name": "abyss-ocean-depth",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "description": "Explore the world's seafloor with coordinate-based bathymetry lookups.",
@@ -18,7 +18,8 @@
     "test:browser": "node tests/browser.mjs",
     "predev": "node scripts/prepare-data.mjs --if-needed",
     "prebuild": "node scripts/prepare-data.mjs --if-needed",
-    "test:tiles": "node tests/tiles.mjs"
+    "test:tiles": "node tests/tiles.mjs",
+    "data:catalog": "node scripts/catalog.mjs"
   },
   "dependencies": {
     "leaflet": "1.9.4",

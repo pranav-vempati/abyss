@@ -9,3 +9,4 @@ next-env.d.ts
 .DS_Store
 public/atlas/etopo5/
 public/atlas/relief/
+public/atlas/catalog.json
