@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crosshair,
   Globe2,
+  Map as MapIcon,
+  Earth,
   Grid3X3,
   Minus,
   Plus,
@@ -18,21 +20,28 @@ import {
 } from 'lucide-react';
 import { positionForDepth, stops } from '../lib/atlas/depth.mjs';
 
-import { defaults, mapStyle, readView, styleLayers } from '../lib/atlas/state.mjs';
+import { defaults, globeDefaults, mapStyle, readView, styleLayers } from '../lib/atlas/state.mjs';
 import { descriptions, section, titleOf, transect } from '../lib/atlas/geo.mjs';
 import { palettes, ramp } from '../lib/atlas/terrain.mjs';
 import { mapPng } from '../lib/atlas/export.mjs';
 import { Finder, sortFeatures, Vertices, type Feature, type Mode } from './Explorer';
+import { GlobeControls } from './GlobeControls';
 import Profile, { type Point } from './Profile';
 
 type Unit = 'm' | 'ft' | 'mi';
 type Layers = typeof defaults;
-type MapControls = ReturnType<typeof import('../lib/atlas/map.mjs').mount>;
+type MapControls = ReturnType<typeof import('../lib/atlas/map.mjs').mount> & {
+  capture?: () => HTMLCanvasElement[];
+};
+type Projection = 'map' | 'globe';
+type Globe = typeof globeDefaults;
 type View = {
   mode: Mode;
   point: Point;
   unit: Unit;
   layers: Layers;
+  projection: Projection;
+  globe: Globe;
   center: Point;
   zoom: number;
   feature: string;
@@ -105,6 +114,12 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   const [failed, setFailed] = useState<Layers | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [layers, setLayers] = useState<Layers>(defaults);
+  const [projection, setProjection] = useState<Projection>('map');
+  const [globe, setGlobe] = useState<Globe>(globeDefaults);
+  const [globeError, setGlobeError] = useState(false);
+  const [terrainError, setTerrainError] = useState(false);
+  const position = useRef<HTMLSpanElement>(null);
+  const isGlobe = projection === 'globe';
   const [settings, setSettings] = useState(false);
   const [catalog, setCatalog] = useState<Feature[]>([]);
   const [catalogError, setCatalogError] = useState(false);
@@ -115,7 +130,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   const [cursor, mark] = useState<Point | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [message, notify] = useState('');
-  const [restore, setRestore] = useState<View | null>(null);
+  const [restore, setRestore] = useState<Pick<View, 'center' | 'zoom'> | null>(null);
   const [link, setLink] = useState('');
   const active = mode === 'explore' ? catalog.find((f) => f.id === (pinned || preview)) : undefined;
   const cut = useMemo(() => (active ? section(active) : null), [active]);
@@ -127,13 +142,18 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     () => ({ active, items: catalog, mode, route, vertices, cursor }),
     [active, catalog, mode, route, vertices, cursor],
   );
-  const latest = useRef({ point, choose, layers, overlay });
+  const display = useMemo(() => ({ ...layers, ...globe }), [layers, globe]);
+  const latest = useRef({ point, choose, layers, display, overlay });
   useEffect(() => {
-    latest.current = { point, choose, layers, overlay };
-  }, [point, choose, layers, overlay]);
+    latest.current = { point, choose, layers, display, overlay };
+  }, [point, choose, layers, display, overlay]);
 
   function openView(view: View) {
     choose(view.point.lat, view.point.lon);
+    setProjection(view.projection ?? 'map');
+    setGlobe(view.globe ?? globeDefaults);
+    setGlobeError(false);
+    setTerrainError(false);
     setUnit(view.unit);
     setLayers({ ...defaults, ...view.layers });
     setFailed(null);
@@ -151,7 +171,10 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
       if (Array.isArray(bookmarks))
         setSaved(
           bookmarks
-            .filter((b) => typeof b?.title === 'string' && readView(JSON.stringify(b.view)))
+            .flatMap((b) => {
+              const view = typeof b?.title === 'string' && readView(JSON.stringify(b.view));
+              return view ? [{ title: b.title, view }] : [];
+            })
             .slice(0, 40),
         );
     } catch {}
@@ -165,8 +188,23 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     }
     readHash();
     window.addEventListener('hashchange', readHash);
+    return () => window.removeEventListener('hashchange', readHash);
+  }, []);
+
+  // Only mount one renderer at a time. A detached renderer cannot deliver
+  // late tile errors or mutate the new renderer's view.
+  useEffect(() => {
     let stopped = false;
-    import('../lib/atlas/map.mjs')
+    setState(isGlobe ? 'Loading globe…' : 'Loading map…');
+    const fallback = () => {
+      if (stopped) return;
+      const previous = controls.current?.view();
+      if (previous) setRestore(previous);
+      setGlobeError(true);
+      setProjection('map');
+    };
+    const module = isGlobe ? import('../lib/atlas/globe/index.mjs') : import('../lib/atlas/map.mjs');
+    module
       .then((mod) => {
         if (stopped) return;
         const api = mod.mount(
@@ -190,6 +228,24 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           },
           {
             hover: show,
+            unavailable: fallback,
+            terrainError: () => {
+              if (stopped) return;
+              setTerrainError(true);
+              setGlobe((prev) => ({ ...prev, terrain: false }));
+            },
+            resetAngles: () => setGlobe((prev) => ({ ...prev, tilt: 0, bearing: 0 })),
+            frame: (center: Point) => {
+              if (position.current)
+                position.current.textContent =
+                  Math.abs(center.lat).toFixed(2) +
+                  '° ' +
+                  (center.lat < 0 ? 'S' : 'N') +
+                  '  ·  ' +
+                  Math.abs(center.lon).toFixed(2) +
+                  '° ' +
+                  (center.lon < 0 ? 'W' : 'E');
+            },
             imageryError: () => {
               if (stopped) return;
               setImageFailed(true);
@@ -198,28 +254,31 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           },
         );
         controls.current = api;
-        api.layers(latest.current.layers);
+        api.layers(latest.current.display);
         api.select(latest.current.point);
         api.overlay(latest.current.overlay);
         setState('');
       })
       .catch((e) => {
+        if (isGlobe) {
+          fallback();
+          return;
+        }
         console.error(e);
         if (!stopped) setState('Map unavailable. Refresh to try again.');
       });
     return () => {
-      window.removeEventListener('hashchange', readHash);
       stopped = true;
       controls.current?.remove();
       controls.current = null;
     };
-  }, []);
+  }, [isGlobe]);
   useEffect(() => {
     controls.current?.select(point);
   }, [point]);
   useEffect(() => {
-    controls.current?.layers(layers);
-  }, [layers]);
+    controls.current?.layers(display);
+  }, [display]);
   useEffect(() => {
     controls.current?.overlay(overlay);
   }, [overlay]);
@@ -269,6 +328,8 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
       point,
       unit,
       layers,
+      globe,
+      projection,
       feature: mode === 'explore' ? pinned : '',
       vertices: mode === 'profile' ? vertices : [],
       ...(controls.current?.view() ?? { center: point, zoom: 0 }),
@@ -319,8 +380,35 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     pin(id);
     show('');
     const { center, radius } = section(feature);
+    if (isGlobe) {
+      controls.current?.region(center, Math.log2(3200 / radius));
+      return;
+    }
     const latitudeFactor = Math.max(0.12, Math.cos((center.lat * Math.PI) / 180));
     controls.current?.region(center, Math.max(0, Math.log2((6000 * latitudeFactor) / radius)));
+  }
+  function switchProjection(next: Projection) {
+    if (next === projection) return;
+    const camera = controls.current?.view();
+    if (camera) {
+      const pinAtWorld = next === 'globe' && camera.zoom < 0.01 && mode === 'lookup';
+      setRestore(pinAtWorld ? { center: point, zoom: 0 } : camera);
+    }
+    setGlobeError(false);
+    setProjection(next);
+    show('');
+  }
+  function perspective() {
+    const camera = controls.current?.view();
+    if (!camera) return;
+    // A pinned section or last waypoint takes priority over the camera center.
+    const center =
+      cut?.center ??
+      (mode === 'profile' ? vertices.at(-1) : undefined) ??
+      (mode === 'lookup' && camera.zoom < 1 ? point : camera.center);
+    setTerrainError(false);
+    setGlobe({ ...globe, terrain: true, tilt: 52 });
+    controls.current?.region(center, Math.max(camera.zoom, cut ? Math.log2(3400 / cut.radius) : 4.5));
   }
   function patch(values: Partial<Layers>) {
     if (values.satellite !== undefined) setImageFailed(false);
@@ -364,7 +452,14 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           </button>
           <button
             disabled={!!state}
-            onClick={() => mapPng(host.current, name, mapStyle(layers)).catch((e) => notify(e.message))}
+            onClick={() =>
+              mapPng(
+                host.current,
+                name,
+                mapStyle(layers),
+                isGlobe ? { ...globe, capture: controls.current?.capture } : null,
+              ).catch((e) => notify(e.message))
+            }
           >
             <Download size={15} />
             Map PNG
@@ -382,9 +477,19 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           <button onClick={() => setLink('')}>Close</button>
         </div>
       )}
-      <section className="panel atlas" aria-label="World map">
+      <section className={'panel atlas' + (isGlobe ? ' globe' : '')} aria-label="World map">
         <div className="atlas-top">
           <div className="layer-actions" role="group" aria-label="Map layers">
+            <div className="projection" role="group" aria-label="Projection">
+              <button aria-pressed={!isGlobe} onClick={() => switchProjection('map')}>
+                <MapIcon size={15} />
+                Map
+              </button>
+              <button aria-pressed={isGlobe} onClick={() => switchProjection('globe')}>
+                <Earth size={15} />
+                Globe
+              </button>
+            </div>
             <label className="map-style">
               <LayersIcon size={16} aria-hidden="true" />
               <select
@@ -440,11 +545,15 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
             </button>
           </div>
         </div>
+        {globeError && (
+          <div className="tile-warning" role="status">
+            The 3D globe needs WebGL 2. You can keep exploring in Map.
+            <button onClick={() => switchProjection('globe')}>Retry globe</button>
+          </div>
+        )}
         {settings && (
           <div className="terrain-settings">
-            {!layers.depth && (
-              <small>Choose Bathymetry or Hybrid for depth colors and shading.</small>
-            )}
+            {!layers.depth && <small>Choose Bathymetry or Hybrid for depth colors and shading.</small>}
             <label>
               Palette
               <select
@@ -509,22 +618,52 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
         )}
         <div className="map-area">
           <div
+            key={projection}
             className="map-host"
             ref={host}
             aria-label={'Interactive world map, selected point ' + label}
           />
+          {isGlobe && <span className="camera-position" aria-label="Globe center" ref={position} />}
           {active && <span className="feature-label">{titleOf(active)}</span>}
           {state && <span className="map-loading">{state}</span>}
         </div>
+        {isGlobe && (
+          <>
+            <GlobeControls
+              value={globe}
+              change={(options) => {
+                setTerrainError(false);
+                setGlobe(options);
+              }}
+              perspective={perspective}
+            />
+            {terrainError && (
+              <div className="tile-warning" role="status">
+                Height grid unavailable. Showing a smooth globe.
+                <button
+                  onClick={() => {
+                    setTerrainError(false);
+                    setGlobe({ ...globe, terrain: true });
+                  }}
+                >
+                  Retry terrain
+                </button>
+              </div>
+            )}
+          </>
+        )}
         {imageFailed && (
           <div className="tile-warning" role="status">
-            Satellite imagery unavailable. <button onClick={() => patch({ satellite: true })}>Retry imagery</button>
+            Satellite imagery unavailable.{' '}
+            <button onClick={() => patch({ satellite: true })}>Retry imagery</button>
           </div>
         )}
         {failed && (
           <div className="tile-warning" role="status">
             Depth layer unavailable.{' '}
-            <button onClick={() => patch({ depth: failed.depth, interval: failed.interval })}>Retry layer</button>
+            <button onClick={() => patch({ depth: failed.depth, interval: failed.interval })}>
+              Retry layer
+            </button>
           </div>
         )}
         {layers.depth && !state && (
@@ -532,16 +671,28 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
         )}
         {layers.satellite && (
           <div className="imagery-credit">
-            <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/"
-               target="_blank" rel="noreferrer">NASA Earth Observatory</a>
-            <span>Blue Marble · August 2004 composite{layers.depth ? ' · Land only' : ' · Deep ocean shown in uniform blue'}</span>
+            <a
+              href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              NASA Earth Observatory
+            </a>
+            <span>
+              Blue Marble · August 2004 composite
+              {layers.depth ? ' · Land only' : ' · Deep ocean shown in uniform blue'}
+            </span>
           </div>
         )}
         <div className={'atlas-bottom' + (layers.inspect ? ' inspect' : '')}>
           <span className="hover" ref={hover} />
           <span>
-            <a href="https://leafletjs.com/" target="_blank" rel="noreferrer">
-              Leaflet
+            <a
+              href={isGlobe ? 'https://threejs.org/' : 'https://leafletjs.com/'}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {isGlobe ? 'Three.js' : 'Leaflet'}
             </a>{' '}
             ·{' '}
             <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
@@ -549,6 +700,17 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
             </a>
           </span>
         </div>
+        {isGlobe && (
+          <details className="globe-help">
+            <summary>Globe navigation and terrain</summary>
+            <p id="globe-help">
+              Drag to rotate. Pinch or use the zoom buttons. With the globe focused, use the wheel, arrow
+              keys, + and −, Home to fit, F to center the pin, or Enter to pick the center. Perspective tilts
+              into the region you’re exploring. Relief uses the coarse NOAA ETOPO5 grid. Exaggeration changes
+              the shape only. Measurements always use the original elevations.
+            </p>
+          </details>
+        )}
       </section>
       {mode !== 'lookup' && (
         <aside
@@ -637,7 +799,10 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           <h2>Saved views</h2>
           {saved.map(({ title, view }, i) => (
             <div key={i}>
-              <button onClick={() => openView(view)}>{title} · {mapStyle(view.layers)}</button>
+              <button onClick={() => openView(view)}>
+                {title} · {view.projection === 'globe' ? 'Globe · ' : ''}
+                {mapStyle(view.layers)}
+              </button>
               <button aria-label={'Remove ' + title} onClick={() => store(saved.filter((_, j) => i !== j))}>
                 ×
               </button>

@@ -1,8 +1,8 @@
-# Map and point lookup architecture
+# Map, globe and point lookup architecture
 
 ## From a click to a reading
 
-1. `app/WorldMap.tsx` loads the Leaflet adapter on the client. `lib/atlas/map.mjs` wraps longitudes to the interval from −180° inclusive to 180° exclusive. The pin uses the nearest visible copy of the world.
+1. `app/WorldMap.tsx` loads one client renderer. Leaflet uses geographic map coordinates and the nearest visible copy of the world. The globe casts a ray from the camera through the pointer. Both adapters wrap longitude into [−180°, 180°) and pass degrees to the same handler. Depth selects a point, Feature Explorer pins a shape and Profile appends a waypoint.
 2. `app/page.tsx` validates the selection, cancels the previous request and moves the pin. A preset can return its recorded value immediately.
 3. For other points, `GET /api/depth?lat=35&lon=-140` accepts decimal degrees within ±90° and ±180°. The server queries OceanWatch, then CoastWatch on failure, with an 8.5 second timeout per attempt. The route returns signed elevation in meters, coordinates, source, source URL, grid and sampling method. Invalid input returns HTTP 400. If both services fail, the route returns HTTP 503.
 4. The browser can then read the corresponding binary tile from the same origin. The card identifies this as a coarse estimate. Direct callers of the API must handle a 503 themselves.
@@ -10,7 +10,27 @@
 
 The server forwards lookup coordinates to NOAA. Map navigation uses the app's own assets. Lookup history is stored in localStorage under `abyss.recent`.
 
-## Preparing one grid for two purposes
+## Two projections, one selection
+
+The React component owns tool state, selection, pins, waypoints, chart cursor, layers and view settings. Both adapters implement the same lifecycle for selection, overlays, camera moves and export. Leaving a projection tears down its event listeners and renderer. Three.js is imported only by the globe adapter. On startup failure or WebGL context loss, the app returns to Leaflet with the current selection and offers a retry.
+
+The views share the Natural Earth polygon decoder and label list in `geography.mjs`, the height decoder in `heights.mjs`, the terrain palette and contour algorithm in `terrain.mjs`, and feature styling and screen-space hit tests in `annotations.mjs`. The adapters differ in coordinate projection, visibility and drawing.
+
+### Camera and picking
+
+In `lib/atlas/globe/math.mjs`, one unit represents 6,371,008.8 m. North is +Y, the equator at Greenwich is +Z and 90° E on the equator is +X. An east and north basis at the focus gives the camera its heading and tilt. The camera aims at the local terrain elevation. At close range it narrows the field of view to keep the eye above the maximum modeled relief. A refined mesh can change the focus height, so the next frame rechecks tile visibility.
+
+For a smooth globe, `rayPick` takes the near intersection with the unit sphere. With terrain enabled, it finds the nearest front-facing triangle and converts its interpolated texture coordinates to longitude and latitude using the tile bounds. A ray that misses Earth produces no selection. The globe sends coordinates to the same lookup code even at 30× exaggeration. Sampling the rendered triangle's height for a numerical reading would mix visual simplification and exaggeration into the result.
+
+### Tile refinement and terrain
+
+- `tiles.mjs` begins with two hemisphere tiles. Camera zoom requests levels 1 through 4. Spherical caps, horizon checks and the camera frustum narrow the visible set. A level requiring over 36 visible tiles falls back to a coarser level, particularly near the poles. Four concurrent tile builds bound outstanding work. Stale completions from a prior style or view are discarded.
+- Once an entire visible level is ready, its meshes replace the previous level together. This keeps neighboring edges at the same resolution. Both base levels stay resident. The cache aims for 48 entries and protects the displayed and incoming sets during a swap. Eviction releases the texture, geometry and material. The globe draws on demand at a pixel ratio capped at 2.
+- `textures.mjs` combines imagery, relief, contours and land into 512 px textures. For levels 3 and 4, the corresponding level 2 NOAA tile supplies the 256 or 128 px source window. Marching squares runs over that window with a one-cell margin and redraws the strokes at the target resolution. NASA imagery can keep refining after the height grid reaches its finest spacing.
+- `mesh.mjs` builds 128 × 128 cells per terrain patch. Vertices at shared edges sample the same nodes, including the antimeridian. Each normalized direction is multiplied by `1 + elevationMeters * exaggeration / 6371008.8`. Each pole closes at a single elevation across levels. The missing South Pole sample uses the last available latitude at 180° longitude. The mesh uses signed heights on land and at sea. A shader lights slopes and adds limb shading. Changing exaggeration updates vertex positions and normals without fetching new tiles.
+- `overlay.mjs` projects labels, grid, markers, features and profile paths into a separate canvas. It unwraps successive longitudes and splits strokes at the horizon. An incomplete polygon stays open. The profile cursor can bring a sample on the far side into view. These annotations follow the sampled terrain but remain visible over intervening local ridges. Only the actual terrain pick is depth-tested against triangles.
+
+## Preparing one grid for several uses
 
 `scripts/prepare-data.mjs` checks the length and SHA-256 digest of the original NOAA file. Automatic preparation uses a manifest of output file sizes and a signature of the preparation scripts and palette. The manifest is a cache check. Use the tile tests for full content verification.
 
@@ -66,6 +86,6 @@ Cursor inspection requests only the local block under the pointer after a short 
 
 ## Views and output
 
-Up to 40 saved views live in localStorage under `abyss.saved.v3`. The same validated state travels in a shared URL fragment. Zoom is relative to the fitted world width. A smaller viewport can display less detail. A shared view contains the selected point and unit, viewport, active mode, terrain layers and the active mode's pinned feature or waypoints. Transient hover, chart cursor, search filters and chart height are excluded. Feature references use the snapshot's layer, feature and object IDs, which may change on a catalog refresh.
+Up to 40 saved views live in localStorage under `abyss.saved.v3`. The same validated state travels in a shared URL fragment. Zoom is relative to a fitted world in each projection. At world scale a switch from Depth to Globe centers the pin. Otherwise the center and relative zoom transfer, subject to the renderer’s zoom limits. A smaller viewport can display less detail. A shared view contains the selected point and unit, viewport, active mode, terrain layers and the active mode's pinned feature or waypoints. Globe views include tilt, heading, terrain state and vertical multiplier. Legacy links without a projection restore Map. Transient hover, chart cursor, search filters and chart height are excluded. Feature references use the snapshot's layer, feature and object IDs, which may change on a catalog refresh.
 
-Map PNG export composites same-origin Leaflet tiles, labels, the marker and the exploration overlay, then adds the style name and attribution. Hybrid and Satellite include a NASA credit with the composite date. Wait for visible tiles to load before exporting. Profile PNG export uses the chart canvas and includes axes, source and vertical exaggeration. Neither requires an external screenshot service.
+Map PNG export composites same-origin Leaflet tiles, labels, the marker and the exploration overlay, then adds the style name and attribution. Globe export redraws WebGL on demand and immediately composites the sky, terrain and annotation canvases. It waits for a complete frame by declining an export while tiles are refining. The footer records terrain exaggeration if enabled. Hybrid and Satellite include a NASA credit with the composite date. Wait for visible tiles to load before exporting. Profile PNG export uses the chart canvas and includes axes, source and vertical exaggeration. Neither requires an external screenshot service.

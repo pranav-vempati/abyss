@@ -38,7 +38,7 @@ jobs:
       - run: npm run typecheck
 
   atlas:
-    name: Data integrity, production build and Chromium
+    name: Data integrity, production build, map and globe
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -65,4 +65,5 @@ jobs:
       - run: npm run test:tiles
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - name: Test the 2D map and WebGL globe in Chromium
+        run: npm run test:browser

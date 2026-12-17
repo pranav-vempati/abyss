@@ -1,3 +1,4 @@
+import {verifyGlobe} from './globe-browser.mjs';
 import {verifySatellite} from './satellite-browser.mjs';
 import {verifyExplorer} from './explorer-browser.mjs';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ try {
     await delay(100);
   }
   assert.equal((await fetch(url+'/api/depth?lat=91&lon=0')).status,400);
-  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
   for(const width of [1440, 900, 390, 320]){
     const page=await browser.newPage({viewport:{width,height:960}});
     page.setDefaultTimeout(8000);
@@ -90,6 +91,7 @@ try {
   }
   await verifyExplorer(browser,url);
   await verifySatellite(browser,url);
+  await verifyGlobe(browser,url);
 } finally {
   if(browser) await browser.close();
   if(server.exitCode===null){const exit=once(server,'exit');server.kill();await exit;}

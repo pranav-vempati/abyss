@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { gunzipSync } from 'node:zlib';
+import { patchGeometry } from '../lib/atlas/globe/mesh.mjs';
+import { radius, reliefWindow } from '../lib/atlas/globe/math.mjs';
 import { renderGrid } from '../scripts/relief.mjs';
 import { fallbackAddress, colorForDepth } from '../lib/atlas/depth.mjs';
 
@@ -66,6 +68,39 @@ for (let z = 0; z <= 2; z++) {
 }
 console.log('42 height tiles decode and align with the NOAA nodes.');
 console.log('42 WebP tiles decode and match the correct global raster windows.');
+
+// Check actual mesh vertices against the original source, including polar
+// tiles and the sub-windows shared by the two finest zoom levels.
+const southPole = grid.readInt16BE(2 * (2159 * 4320 + 2160));
+for (let z = 0; z <= 4; z++) {
+  const n = 2 ** z;
+  for (const x of new Set([0, n, 2 * n - 1])) {
+    for (const y of new Set([0, n - 1])) {
+      const tile = { x, y, z };
+      const w = reliefWindow(tile);
+      const bytes = gunzipSync(
+        await readFile('public/atlas/relief/' + w.z + '/' + w.x + '-' + w.y + '.height.gz'),
+      );
+      const nodes = new Int16Array(bytes.buffer, bytes.byteOffset, 513 * 513);
+      const patch = patchGeometry(tile, nodes, southPole);
+      patch.displace(30);
+      for (const row of [0, 128]) {
+        for (const col of [0, 128]) {
+          const iy = ((y + row / 128) * 2160) / n;
+          const ix = (((x + col / 128) * 2160) / n + 2160) % 4320;
+          const expected = iy === 2160 ? southPole : grid.readInt16BE(2 * (iy * 4320 + ix));
+          assert.equal(patch.height(col / 128, row / 128), expected);
+          const pos = patch.geometry.attributes.position;
+          const k = row * 129 + col;
+          const r = Math.hypot(pos.getX(k), pos.getY(k), pos.getZ(k));
+          assert.ok(Math.abs(r - (1 + (30 * expected) / radius)) < 1e-7);
+        }
+      }
+      patch.geometry.dispose();
+    }
+  }
+}
+console.log('Displaced globe vertices match NOAA across five levels, both poles and the date line.');
 
 // Synthetic flat quadrants independently verify the projected pixel orientation.
 for (let row = 0; row < 2160; row++) {

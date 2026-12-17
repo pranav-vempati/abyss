@@ -2,11 +2,28 @@
 
 Look up ocean depth, identify named seafloor features and draw elevation profiles across the world's oceans. The default **Depth** mode keeps the numeric reading front and center. Switch to **Feature Explorer** or **Profile** for a closer look at the terrain.
 
-## What's new in v0.4
+## Globe and 3D terrain · v0.5 and v0.6
 
-Choose **Map style** above the map to compare the same location in four views. Switching styles keeps your pin, zoom, tool and numerical reading.
+Select **Globe** beside **Map**. Drag the Earth until an ocean comes into view, then click or tap it in **Depth** mode. The pin and result card use the same NOAA lookup as the flat map. Zoom in to bring finer tiles into focus. Satellite and Hybrid load NASA imagery on demand.
 
-![Abyss in Hybrid mode with NASA imagery over land and NOAA bathymetry across the Pacific](docs/hybrid.jpg)
+![North Pacific on the Abyss globe in Hybrid, with a depth reading at 45° N, 150° W](docs/globe.jpg)
+
+Try a cross-section through the Mariana Trench.
+
+1. Select **Feature Explorer** and choose **Mariana Trench**. A and B mark the ends of the cross-section.
+2. Open **Terrain settings** beside Grid and choose **1,000 m** contours. Select **Perspective** below the globe to tilt the camera and raise the relief.
+3. Trace the low point on the graph with the **Inspect profile** slider. The marker follows the cut on the globe. Adjust **Vertical relief** from 1× to 30× to see the slope more clearly. The graph has its own scale. All readings and distances keep their original values.
+4. Switch to **Profile** to draw your own route or return to **Map** to inspect a long section in one view. The two projections share your selection, overlays, waypoints and tool.
+
+![Tilted Mariana Trench at 10× relief with 1,000 m contours and the corresponding 760 km A–B section](docs/terrain.jpg)
+
+**Navigation.** Pinch to zoom, use the + and − buttons, or focus the globe and scroll. With keyboard focus, use the arrows to rotate, + and − to zoom, Enter to pick the center, F to center the pin and Home to see the whole globe. Tilt and heading change the viewing angle. The compass restores north up and a straight-down view.
+
+**Compatibility.** The default 2D map works without WebGL. The globe loads Three.js on demand and needs WebGL 2. If it cannot start or loses its graphics context, Abyss returns to Map and offers a retry. Links saved before the globe release still open in Map. New links and saved views also retain the projection, camera angles and terrain settings.
+
+## Map styles
+
+Both Map and Globe support four styles. Switching styles keeps your pin, zoom, tool and numerical reading.
 
 | Style | What you see |
 | --- | --- |
@@ -15,18 +32,16 @@ Choose **Map style** above the map to compare the same location in four views. S
 | Satellite | The full NASA Blue Marble composite. Open Terrain settings to trace depth contours over it. |
 | Outline | Coastlines and country boundaries without raster imagery. |
 
-Imagery courtesy of NASA Earth Observatory, Blue Marble Next Generation, August 2004. This historical composite uses uniform blue for the deep ocean. Only the relief colors and contours encode depth. The app still uses NOAA for all numerical estimates. See [image credits, resolution and limitations](DATA.md#nasa-blue-marble-next-generation).
+Imagery courtesy of NASA Earth Observatory, Blue Marble Next Generation, August 2004. This historical composite uses uniform blue for the deep ocean. Depth colors, contours and the optional 3D surface come from NOAA. The app still uses NOAA for all numerical estimates. See [image credits, resolution and limitations](DATA.md#nasa-blue-marble-next-generation).
 
-Abyss only requests imagery tiles when Satellite or Hybrid is active. Save and Copy link remember the style, and Map PNG includes the imagery credit. Views from v0.3 open in Bathymetry or Outline as before.
-
-![Abyss Feature Explorer with an A–B section across the Mariana Trench](docs/feature-explorer.jpg)
+Map PNG exports the current projection with credits. On the globe, the caption also records any vertical exaggeration. Wait for the globe to finish refining before exporting.
 
 ## Explore the seafloor
 
 | Tool | Try it |
 | --- | --- |
 | Feature Explorer | Hover over a highlighted shape for a preview. Click or tap to pin the cross-section. Search for Mariana Trench, Axial Seamount or Hatteras Abyssal Plain to jump to a feature. |
-| Profile | Add 2–16 waypoints by map click or decimal coordinates. Compare the total great-circle distance with the elevation trace. Move across the plot or use the slider and arrow keys to locate a sample on the map. |
+| Profile | Add 2–16 waypoints by clicking either view or entering decimal coordinates. Compare the total great-circle distance with the elevation trace. Move across the plot or use the slider and arrow keys to locate a sample on the map. |
 | Terrain settings | Open the sliders beside Grid. Choose contour intervals of 500, 1,000 or 2,000 meters, change hillshading and opacity, switch between Ocean, Contrast and Grayscale, or enable cursor elevation. |
 | Views and exports | Jump between oceans, save views in your browser, copy a link or download a map or profile as a PNG. |
 
@@ -39,7 +54,7 @@ The chart shows signed elevation in meters and distance in kilometers. Negative 
 ## Look up a point
 
 - Choose **Outline** for a coastline map. Labels and the latitude/longitude grid can be toggled independently.
-- **Select a point** by clicking the map or entering decimal degrees. For example, enter `45 N` and `150 W`, or `45` and `-150`. Use the crosshair to return to the pin and the globe to restore the world view.
+- **Select a point** by clicking the map or globe, or entering decimal degrees. For example, enter `45 N` and `150 W`, or `45` and `-150`. Use the crosshair to return to the pin and Show whole world to restore the world view.
 - **Read the scale** below the map in Bathymetry or Hybrid. In the Ocean palette, turquoise shows shallower areas. Blue, indigo and violet show progressively deeper terrain. The orange tick marks the selected depth in meters, even if you switch the numerical result to feet or miles.
 - **Compare locations** using the three presets or the five most recent successful lookups. History stays in the current browser until cleared. Copy result includes coordinates, unit conversions and the source.
 
@@ -54,7 +69,7 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). The first dev start or production build downloads NOAA's ETOPO5 grid (18.7 MB) and NASA's Blue Marble JPEG (21.2 MB), verifies their SHA-256 digests and prepares local tiles. Subsequent runs reuse the generated assets. No map key, database or paid tile service is required.
 
-An automatic build can continue if a source is unreachable. Without NASA imagery, Hybrid falls back to Bathymetry and Satellite to Outline. Without the NOAA grid, relief, contours, cursor elevation, local depth backup and profiles are unavailable. Live point lookups can still work. Use `npm run data:prepare` to require both sources, or `npm run data:satellite` to regenerate only the imagery.
+An automatic build can continue if a source is unreachable. Without NASA imagery, Hybrid falls back to Bathymetry and Satellite to Outline. Without the NOAA grid, relief, terrain geometry, contours, cursor elevation, local depth backup and profiles are unavailable. Live point lookups can still work. Use `npm run data:prepare` to require both sources, or `npm run data:satellite` to regenerate only the imagery.
 
 For a build without upstream data access, download the original [JPEG](DATA.md#nasa-blue-marble-next-generation) and [ETOPO5.DAT](DATA.md#etopo5-map-and-fallback) in advance.
 
@@ -70,7 +85,7 @@ Restart the server after preparing missing data. Set `ABYSS_SKIP_DATA=1` to skip
 
 | What you see | Source | Nominal spacing at the equator |
 | --- | --- | --- |
-| Seafloor colors and illustrative shading | Historical NOAA ETOPO5 | 5 arc-minutes, about 9.3 km |
+| Seafloor colors, terrain, profiles and contours | Historical NOAA ETOPO5 | 5 arc-minutes, about 9.3 km |
 | Selected point and presets | NOAA ETOPO 2022 ice-surface grid | 15 arc-seconds, about 463 m |
 | Coarse numerical backup during outages | NOAA ETOPO5 | 5 arc-minutes, about 9.3 km |
 | Satellite imagery | NASA Blue Marble, August 2004 | About 2.45 km at the finest rendered level |
@@ -95,13 +110,13 @@ npm run build
 npm start
 ```
 
-For browser tests, stop the running server, install Chromium with `npx playwright install chromium` and run `npm run test:browser`. The suite starts its own production server. See [verification and troubleshooting](docs/verification.md) for the full procedure.
+For browser tests, stop the running server, install Chromium with `npx playwright install chromium` and run `npm run test:browser`. The suite starts its own production server and exercises both projections, including WebGL through Chromium’s software renderer. See [verification and troubleshooting](docs/verification.md) for the full procedure.
 
 Deploy the Next.js application with its server route and generated public assets. Static-only hosting cannot serve the live lookup API. Explicitly prepare and test tiles before deployment to ensure all four styles are available. The public NOAA endpoints can be unavailable. Add shared caching and rate limits before running a high-traffic service.
 
 ## Inside Abyss
 
-The React form and map share a selected point. Leaflet draws the relief, imagery and Natural Earth layers locally. The browser sends non-preset coordinates to the Next.js route, which queries NOAA. It requests a local binary tile if live lookup fails. Panning and zooming do not query NOAA. Profiles and hover readings use cached local grid blocks.
+The React form, Leaflet map and Three.js globe share a selected point. Both renderers use the same geographic tiles, contour algorithm and Natural Earth boundaries. The browser sends non-preset coordinates to the Next.js route, which queries NOAA. It requests a local binary tile if live lookup fails. Panning and zooming do not query NOAA. Profiles and hover readings use cached local grid blocks.
 
 Saved views and history are browser-local. A copied link encodes the selected coordinates, layers, map view and any pinned feature or profile waypoints in the URL fragment. Recipients can read those details. Opening a link can repeat the selected point lookup. A new link is needed to share subsequent changes.
 
