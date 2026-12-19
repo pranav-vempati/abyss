@@ -256,3 +256,60 @@ select:focus-visible,summary:focus-visible{outline:2px solid #9bede6}
   .layer-actions{flex-wrap:wrap}
   .imagery-credit{padding:8px 10px}
 }
+
+/* Shared projection switch and the globe's viewport. */
+.projection{display:flex;align-items:stretch;border:1px solid #385664;border-radius:9px;padding:2px;background:#081b29;margin-right:4px}
+.projection button{border:0;background:none;border-radius:6px;min-height:30px;padding:4px 9px;gap:5px}
+.projection button[aria-pressed=true]{color:#09232c;background:#a2e5e8}
+.layer-actions{flex-wrap:wrap}
+.globe .map-area{aspect-ratio:1.48;min-height:340px;max-height:690px;overflow:hidden}
+.globe .map-host{background:#061423}
+.globe-surface,.globe-marks,.globe-sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.globe-marks,.globe-sky{pointer-events:none}
+.globe-surface{cursor:grab;touch-action:none;user-select:none;outline-offset:-3px}
+.globe-surface:focus-visible{outline:2px solid #97e1ec}
+.globe-surface.grabbing{cursor:grabbing}
+.globe .hover:empty::after{content:'Drag to rotate · Pinch or use + / − to zoom'}
+.camera-position{pointer-events:none;position:absolute;z-index:2;left:13px;top:12px;padding:5px 8px;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.25;color:#d9eeef;background:#041522b8;border-radius:6px}
+.camera-position:empty{display:none}
+.globe .refining::after{content:'Loading detail…';position:absolute;z-index:3;right:13px;top:12px;font-size:12px;color:#b4deeb;background:#061827cf;line-height:1.25;padding:5px 8px;border-radius:6px;pointer-events:none}
+.globe-controls,.globe-tools,.globe-controls button,.globe-controls span{display:flex;align-items:center;gap:6px}
+.globe-controls{border-block:1px solid #294350;gap:15px;padding:12px 15px;background:#102631}
+.globe-controls button{border:1px solid #375764;background:#112934;color:#c8e3ec;border-radius:7px;font:550 13px system-ui;min-height:35px;padding:7px 9px;justify-content:center}
+.globe-controls button:hover{border-color:#99dfe4}
+.globe-controls button[aria-pressed=true]{background:#1c4650;border-color:#42828b;color:#abf4f1}
+.globe-controls label{flex:1;min-width:0;display:grid;gap:6px}
+.globe-controls label:first-of-type{flex:1.25}
+.globe-controls span{justify-content:space-between;color:#c3dce1;font-size:13px}
+.globe-controls strong{color:#a7efee;font-weight:550;font-variant-numeric:tabular-nums}
+.globe-controls label:has(:disabled) strong{color:#94a9b2}
+.globe-controls input{width:100%;min-width:0;accent-color:#97e1e5;margin:0;cursor:pointer}
+.globe-controls input:disabled{cursor:default}
+.globe-help{padding:9px 15px;color:#adc7d2;border-top:1px solid #294350;font-size:13px;line-height:1.55}
+.globe-help summary{cursor:pointer;width:fit-content}
+.globe-help p{margin:8px 0 2px}
+@media(min-width:851px) and (max-width:1180px), (max-width:716px){
+  .globe-controls{display:grid;grid-template-columns:1.35fr 1fr 1.1fr;gap:10px 15px}
+  .globe-tools{grid-column:1/3;grid-row:1}
+  .globe-controls>button{grid-row:1;grid-column:3;justify-self:end}
+  .globe-controls label{grid-row:2}
+  .atlas-top{gap:10px}
+  .map-actions{margin-left:auto}
+}
+@media(max-width:520px){
+  .projection{flex-basis:100%;margin:0 0 3px}
+  .projection button{width:50%;min-height:31px}
+  .globe .map-area{aspect-ratio:1/1.12;min-height:305px}
+  .globe-controls{padding:10px;gap:11px}
+  .globe-controls span{font-size:12px;flex-wrap:wrap;gap:4px}
+  .globe-tools{grid-column:1/4;padding-right:40px}
+  .globe-controls button{font-size:12px;padding:6px}
+  .globe-tools button{flex:auto}
+  .globe-help{padding:8px 10px}
+  .camera-position{left:7px;top:8px}
+  .globe .refining::after{right:7px;top:8px}
+}
+@media(max-width:390px){
+  .globe-tools svg{display:none}
+  .globe-controls span{align-items:flex-start;flex-direction:column}
+}

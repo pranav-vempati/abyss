@@ -21,6 +21,12 @@ NOAA National Geophysical Data Center historic ETOPO5 global relief model.
 
 The source grid contains 2160 rows and 4320 columns, encoded as big-endian signed 16-bit meter values, starting at 90° N and 0° E. Columns advance east; rows advance south. The original file has no South Pole row; sampling clamps to the last available row. The preparation script checks the pinned original SHA-256 and partitions the grid into 30° x 30° tiles without changing elevations. Generated assets are not committed. This data is sourced separately under NOAA's terms, not relicensed by the project.
 
+### Globe relief and contours
+
+Both map projections use the same resampled ETOPO5 grids. Globe vertices move along the local radius using signed elevation, a mean Earth radius of 6,371,008.8 m and the selected vertical multiplier. Positive terrain rises and negative terrain recedes. At 10×, an elevation of −4,000 m appears 40 km below the reference sphere. The measurement still reads 4,000 m of depth. The globe represents the terrain surface directly, including in Satellite mode. There is no simulated water surface.
+
+A wider view uses a coarser mesh. A closer view can reveal more of the prepared grid, up to its native detail. The contour algorithm interpolates crossings between samples. Mesh simplification, interpolation and the different precision of the point dataset can all affect comparisons. The North Pole has a uniform source row. For the missing South Pole row all globe patches meet at the elevation of the last available row at 180° longitude. This affects only the visual mesh. Point lookups and cross-sections sample their respective grids independently.
+
 ## NASA Blue Marble Next Generation
 
 Imagery courtesy of **NASA Earth Observatory**. Blue Marble Next Generation by Reto Stöckli, based on MODIS observations. Abyss uses the August 2004 base map without added shaded relief or bathymetry.

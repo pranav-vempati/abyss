@@ -1,6 +1,6 @@
 {
   "name": "abyss-ocean-depth",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "description": "Explore the world's seafloor with coordinate-based bathymetry lookups.",
@@ -28,6 +28,7 @@
     "next": "16.3.4",
     "react": "19.2.6",
     "react-dom": "19.2.6",
+    "three": "0.187.0",
     "world-atlas": "2.0.2"
   },
   "devDependencies": {

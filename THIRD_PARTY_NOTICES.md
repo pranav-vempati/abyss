@@ -4,6 +4,7 @@ The MIT license at the root applies to original Abyss application code. Third-pa
 
 | Component | Version | License or terms |
 | --- | --- | --- |
+| Three.js | 0.187.0 | [MIT license and notice](notices/Three.txt) |
 | Leaflet | 1.9.4 | BSD-2-Clause; [notice](notices/Leaflet.txt) |
 | world-atlas | 2.0.2 | ISC-style permissive license; [notice](notices/world-atlas.txt) |
 | Natural Earth | 1:50m data within world-atlas | Public domain; see [terms](https://www.naturalearthdata.com/about/terms-of-use/) |
