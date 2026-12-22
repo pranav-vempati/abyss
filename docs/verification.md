@@ -20,6 +20,9 @@ If you already have Chromium installed, skip the browser installation and set `C
 | Check | Coverage |
 | --- | --- |
 | Unit tests | Palette and legend agreement, depth limits, longitude wrapping, block boundaries and poles |
+| Profile math | Uneven station spacing, reversal, mixed elevations, flat thresholds, band length conservation, malformed coordinates, antimeridian framing, GeoJSON order and interval validation |
+| Profile browser | Initial number above the fold, pair paste, failed tile retry, example route, mouse and touch drag, keyboard changes, real map and globe highlight pixels, save/link round trips, coordinate replacement, feature handoff and a separate point request |
+| Download checks | Parse both formats. Compare the same 40 stations in the Japan Trench interval against signed 16-bit values read directly from the corresponding binary tiles |
 | Tile tests | Reconstruct all 72 binary blocks and compare the original checksum, check representative land and ocean readings, decode all 42 WebP files and compare each with the expected raster window |
 | Satellite tiles | Check all 682 WebP tiles at five levels, including registration in the Sahara, central Pacific and Antarctica |
 | Orientation test | Render four synthetic quadrants with known depths to detect hemisphere swaps independently of the real grid |
@@ -74,3 +77,10 @@ Expect a signed elevation and source metadata for the first request when NOAA is
 - **Interaction coverage** includes the original four layout widths and dedicated desktop and touch-sized scenarios. They cover opt-in catalog loading, hover, pinning, type filters, local elevation sampling, terrain styles, PNG decoding, link restoration, bookmarks, keyboard chart inspection, map clicks, dateline measurement, undo and reset.
 
 The integration job needs access to npm, NOAA, NASA and the Playwright browser distribution. If an upstream service fails, inspect the failing step and rerun when available. The independent unit and type checks run without either data download. A passing workflow is evidence of software behavior, not validation of the accuracy of a particular sounding.
+
+
+## Recheck the profile workflow
+
+Follow the [Japan Trench example](profiles.md#walk-through-the-japan-trench) on desktop and a narrow touch screen. Switch Map → Globe → Map and check that the cyan line remains on the same stretch of the path. Change vertical relief and chart scale. Distances, elevations and the exported station rows should stay unchanged. A profile PNG should show the interval on the original chart.
+
+The profile browser coverage in `tests/profile-browser.mjs` runs through the existing `npm run test:browser` entry point in Verify Abyss. It uses local tiles, simulates an offline point service and verifies that moving the cursor never requests a point reading. The explicit point action exercises the fallback. These checks do not establish live NOAA service availability or independent survey accuracy.

@@ -1,6 +1,7 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ArrowLeftRight, Scan, ClipboardList, MapPin } from 'lucide-react';
 import { useState } from 'react';
 import { descriptions, featured, titleOf } from '../lib/atlas/geo.mjs';
+import { examples, parseWaypoints } from '../lib/atlas/profile.mjs';
 import type { Point } from './Profile';
 export type Feature = {
   id: string;
@@ -93,12 +94,37 @@ export function sortFeatures(features: Feature[]) {
   return features.sort((a, b) => rank(a) - rank(b) || titleOf(a).localeCompare(titleOf(b)));
 }
 
-export function Vertices({ points, onChange }: { points: Point[]; onChange: (next: Point[]) => void }) {
+export function Vertices({
+  points,
+  onChange,
+  pin,
+  load,
+  fit,
+}: {
+  points: Point[];
+  pin: Point;
+  onChange: (next: Point[]) => void;
+  load: (next: Point[]) => void;
+  fit: () => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  function edit() {
+    setError('');
+    if (draft !== null) {
+      setDraft(null);
+      return;
+    }
+    setDraft(
+      points.length
+        ? ['latitude,longitude', ...points.map((p) => [p.lat, p.lon].join(','))].join('\n') + '\n'
+        : '',
+    );
+  }
   const [error, setError] = useState('');
   return (
     <>
       <h2>Measure a profile</h2>
-      <p>Add two or more points on the map, or enter decimal coordinates. Each leg follows a great circle.</p>
+      {points.length < 2 && <p>Tap the map or add coordinates. Each leg follows a great circle.</p>}
       <form
         className="vertex-form"
         onSubmit={(e) => {
@@ -138,16 +164,86 @@ export function Vertices({ points, onChange }: { points: Point[]; onChange: (nex
         />
         <button disabled={points.length >= 16}>Add</button>
       </form>
-      {error && <p role="alert">{error}</p>}
       <div className="inline-actions">
         <span>{points.length} / 16 points</span>
-        <button disabled={!points.length} onClick={() => onChange(points.slice(0, -1))}>
-          Undo
-        </button>
-        <button disabled={!points.length} onClick={() => onChange([])}>
-          Clear path
-        </button>
+        {!points.length ? (
+          <button onClick={() => onChange([pin])}>
+            <MapPin size={14} />
+            Use depth pin
+          </button>
+        ) : (
+          <>
+            {points.length > 1 && (
+              <button onClick={() => onChange([...points].reverse())}>
+                <ArrowLeftRight size={14} />
+                Reverse
+              </button>
+            )}
+            <button onClick={() => onChange(points.slice(0, -1))}>Undo</button>
+            <button onClick={() => onChange([])}>Clear path</button>
+          </>
+        )}
       </div>
+      <div className="inline-actions route-tools">
+        <button aria-expanded={draft !== null} onClick={edit}>
+          <ClipboardList size={14} />
+          {points.length ? 'Edit coordinates' : 'Paste coordinates'}
+        </button>
+        {points.length > 1 && (
+          <button onClick={fit}>
+            <Scan size={14} />
+            Fit path
+          </button>
+        )}
+      </div>
+      {draft !== null && (
+        <form
+          className="paste"
+          onSubmit={(e) => {
+            e.preventDefault();
+            try {
+              const next = parseWaypoints(draft);
+              load(next);
+              setDraft(null);
+              setError('');
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+        >
+          <label htmlFor="pairs">
+            One latitude, longitude pair per line. For longitude first, include a lon,lat header.
+          </label>
+          <textarea
+            id="pairs"
+            aria-label="Waypoint list"
+            rows={4}
+            placeholder={'39,141\n39,148'}
+            spellCheck={false}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError('');
+            }}
+          />
+          <button>{points.length ? 'Replace path' : 'Load path'}</button>
+        </form>
+      )}
+      {!points.length && draft === null && (
+        <div className="routes">
+          <h3>Try a cross-section</h3>
+          {examples.map((r) => (
+            <button key={r.name} onClick={() => load(r.points)}>
+              <span>
+                <strong>{r.name}</strong>
+                <small>{r.description}</small>
+              </span>
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
       {points.length > 0 && (
         <details>
           <summary>Waypoints</summary>

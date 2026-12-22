@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 export const metadata: Metadata = {
   title: "Abyss — Ocean Depth Explorer",
-  description: "Look up approximate ocean depth at any coordinates in meters, feet and miles.",
+  description: "Click the map or globe for ocean depth. Explore named seafloor features, measure a cross-section and export NOAA elevation samples.",
   icons: { icon: "/favicon.svg" },
 };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
