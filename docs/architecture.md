@@ -78,6 +78,24 @@ A hover preview lasts until the pointer leaves. Clicking or tapping pins the sel
 
 Custom profiles join consecutive waypoints using spherical great-circle legs with a mean Earth radius of 6,371.0088 km. Longitude wraps at the antimeridian. A leg between exact antipodes has no unique direction. Add an intermediate point to specify the route. Duplicate points contribute no distance. Sampling targets roughly 8 km and increases spacing for long routes, capping work near 1,200 intervals plus waypoint rounding. Each vertex is preserved. Cached ETOPO5 blocks supply signed nearest-node values. The chart uses cumulative distance on its horizontal axis. Its vertical exaggeration equals horizontal meters per plot pixel divided by vertical meters per plot pixel.
 
+### From a path to an interval
+
+The waypoint editor in `app/Explorer.tsx` passes a complete validated list to `WorldMap`. A pinned feature uses the same three control points that define its original cut. The editor can change the route without modifying the feature catalog. To fit a path, `routeView` unwraps longitudes along the sampled track and computes bounds over curved legs. It uses the map aspect ratio for the flat projection and a distance from the center for the globe. The camera restore runs when the actual renderer instance is ready, including when a cached import resolves in the same React update as the loading state.
+
+`app/Profile.tsx` associates every completed sampling request with its route object. It cancels pending timers and ignores late responses. This prevents a newly restored selection from indexing into the previous profile. The chart maps pointer position to cumulative kilometers and picks the nearest station. Pointer capture handles drags in both directions. Keyboard sliders address the same inclusive pair of indices.
+
+`WorldMap` owns the optional interval. A waypoint edit clears it. Switching projections leaves it intact. `lib/atlas/annotations.mjs` passes the selected slice through the same world wrapping and horizon clipping as the full path. A saved interval must reference distinct, ordered indices on the reconstructed route. Older links omit the field. Changing sampling density in a future version would require migrating those indices or versioning the sampler.
+
+`lib/atlas/profile.mjs` contains the input parser, route framing, statistics, depth bands and export serializers. For cumulative distances $s_i$ in kilometers and signed elevations $z_i$ in meters, the distance-weighted mean between stations $a$ and $b$ is
+
+$$
+\bar z = \frac{\sum_{i=a}^{b-1} (s_{i+1}-s_i)(z_i+z_{i+1})/2}{s_b-s_a}.
+$$
+
+Signed grade in percent is $(z_b-z_a)/(10(s_b-s_a))$. Relief is the highest elevation minus the lowest. Each segment contributes a fraction of its length to every elevation band it crosses, with linear interpolation and explicit handling of flat segments. All calculations use the original stations. Chart height, terrain exaggeration and imagery have no numerical effect.
+
+`app/ProfileAnalysis.tsx` renders the measurements and exports only the active samples. Both formats retain distance from A. Each GeoJSON point stores elevation as a property because it refers to sea level. See the [worked example and field definitions](profiles.md).
+
 ## Terrain controls
 
 The 42 default WebP tiles have 42 matching gzip-compressed 513 × 513 little-endian signed 16-bit height grids. Bilinear resampling places samples on tile edges so adjacent tiles share nodes. In custom styles the browser averages the four corners of each cell for depth, uses a shared palette lookup table, and scales the diagonal relief lighting. Marching squares interpolates depth contour crossings and resolves ambiguous cells using the mean center height. Contours at wide zoom levels can omit narrow features. Styling and opacity leave numerical sampling unchanged.
@@ -86,6 +104,6 @@ Cursor inspection requests only the local block under the pointer after a short 
 
 ## Views and output
 
-Up to 40 saved views live in localStorage under `abyss.saved.v3`. The same validated state travels in a shared URL fragment. Zoom is relative to a fitted world in each projection. At world scale a switch from Depth to Globe centers the pin. Otherwise the center and relative zoom transfer, subject to the renderer’s zoom limits. A smaller viewport can display less detail. A shared view contains the selected point and unit, viewport, active mode, terrain layers and the active mode's pinned feature or waypoints. Globe views include tilt, heading, terrain state and vertical multiplier. Legacy links without a projection restore Map. Transient hover, chart cursor, search filters and chart height are excluded. Feature references use the snapshot's layer, feature and object IDs, which may change on a catalog refresh.
+Up to 40 saved views live in localStorage under `abyss.saved.v3`. The same validated state travels in a shared URL fragment. Zoom is relative to a fitted world in each projection. At world scale a switch from Depth to Globe centers the pin. Otherwise the center and relative zoom transfer, subject to the renderer’s zoom limits. A smaller viewport can display less detail. A shared view contains the selected point and unit, viewport, active mode, terrain layers and the active mode's pinned feature or waypoints and optional interval. Globe views include tilt, heading, terrain state and vertical multiplier. Legacy links without a projection restore Map. Transient hover, chart cursor, search filters and chart height are excluded. Feature references use the snapshot's layer, feature and object IDs, which may change on a catalog refresh.
 
 Map PNG export composites same-origin Leaflet tiles, labels, the marker and the exploration overlay, then adds the style name and attribution. Globe export redraws WebGL on demand and immediately composites the sky, terrain and annotation canvases. It waits for a complete frame by declining an export while tiles are refining. The footer records terrain exaggeration if enabled. Hybrid and Satellite include a NASA credit with the composite date. Wait for visible tiles to load before exporting. Profile PNG export uses the chart canvas and includes axes, source and vertical exaggeration. Neither requires an external screenshot service.

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import ProfileAnalysis, { RangeControls } from './ProfileAnalysis';
+import { Download, Route } from 'lucide-react';
 import { samplePath } from '../lib/atlas/geo.mjs';
 import { saveBlob } from '../lib/atlas/export.mjs';
 
 export type Point = { lat: number; lon: number };
 export type Station = Point & { km: number };
-type Reading = Station & { z: number };
+export type Interval = [number, number];
+export type Reading = Station & { z: number };
 const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 const W = 400,
   L = 64,
@@ -19,10 +21,13 @@ function plot(
   height: number,
   title: string,
   end: string,
+  range?: Interval,
+  editable = false,
 ) {
   const bottom = T + height;
   canvas.width = 3 * W;
-  canvas.height = 3 * (bottom + 55);
+  const extra = editable ? 22 : 0;
+  canvas.height = 3 * (bottom + 55 + extra);
   const ctx = canvas.getContext('2d')!;
   ctx.scale(3, 3);
   const distances = data.at(-1)!.km;
@@ -36,7 +41,7 @@ function plot(
   const y = (n: number) => T + ((high - n) / (high - low)) * height;
   const exaggeration = (height * distances * 1000) / ((R - L) * (high - low));
   ctx.fillStyle = '#091d2c';
-  ctx.fillRect(0, 0, W, bottom + 55);
+  ctx.fillRect(0, 0, W, bottom + 55 + extra);
   ctx.fillStyle = '#d5f0f4';
   ctx.font = '600 14px system-ui';
   ctx.fillText(title, 13, 21, 258);
@@ -59,7 +64,10 @@ function plot(
   fill.lineTo(R, bottom);
   fill.lineTo(L, bottom);
   fill.closePath();
-  ctx.fillStyle = '#407376';
+  const rock = ctx.createLinearGradient(0, T, 0, bottom);
+  rock.addColorStop(0, '#408485');
+  rock.addColorStop(1, '#153c48');
+  ctx.fillStyle = rock;
   ctx.fill(fill);
   ctx.font = '13px system-ui';
   ctx.textAlign = 'right';
@@ -102,6 +110,23 @@ function plot(
   ctx.fillStyle = '#a0c4cf';
   ctx.font = '12px system-ui';
   ctx.fillText('Elevation (m)  ·  Distance (km)  ·  NOAA ETOPO5', W / 2, bottom + 43);
+  if (editable && !range)
+    ctx.fillText(data.length + ' samples · ' + fmt(distances) + ' km', W / 2, bottom + 63);
+  if (range) {
+    ctx.fillStyle = '#95f4e4';
+    ctx.fillText(
+      'Interval · ' + fmt(data[range[0]].km) + ' to ' + fmt(data[range[1]].km) + ' km from A',
+      W / 2,
+      bottom + 63,
+    );
+    const left = x(data[range[0]]),
+      right = x(data[range[1]]);
+    ctx.fillStyle = '#02142399';
+    ctx.fillRect(L, T, left - L, height);
+    ctx.fillRect(right, T, R - right, height);
+    ctx.fillStyle = '#68ffed';
+    for (const edge of [left, right]) ctx.fillRect(edge - 1, T, 2, height);
+  }
   const p = data[index];
   if (p) {
     ctx.beginPath();
@@ -122,21 +147,36 @@ export default function Profile({
   title,
   mark,
   end,
+  range,
+  onRange,
+  openCut,
+  replace,
+  children,
+  finder,
+  lookup,
 }: {
+  children: React.ReactNode;
+  finder: React.ReactNode;
+  lookup: (p: Point) => void;
+  range?: Interval;
+  onRange?: (r?: Interval) => void;
+  openCut?: () => void;
+  replace: boolean;
   end: string;
   route: Station[];
   title: string;
   mark: (point: Point | null) => void;
 }) {
-  const [data, setData] = useState<Reading[]>([]);
+  const [result, setResult] = useState<{ route: Station[]; samples: Reading[] }>();
+  // A restored link can select stations beyond the previous path's end.
+  const data = result?.route === route ? result.samples : undefined;
   const [failure, setFailure] = useState(false);
   const [retry, setRetry] = useState(0);
   const [index, setIndex] = useState(-1);
   const [height, setHeight] = useState(148);
-  const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let cancelled = false;
-    setData([]);
+    setResult(undefined);
     setFailure(false);
     setIndex(-1);
     mark(null);
@@ -145,7 +185,7 @@ export default function Profile({
         () =>
           samplePath(route)
             .then((v) => {
-              if (!cancelled) setData(v);
+              if (!cancelled) setResult({ route, samples: v });
             })
             .catch(() => {
               if (!cancelled) setFailure(true);
@@ -159,50 +199,131 @@ export default function Profile({
       };
     }
   }, [route, retry, mark]);
-  useEffect(() => {
-    if (canvas.current && data.length) plot(canvas.current, data, index, height, title, end);
-  }, [data, index, height, title, end]);
-  if (route.length < 2) return null;
-  if (failure)
-    return (
-      <p role="alert">
-        ETOPO5 samples unavailable. <button onClick={() => setRetry((v) => v + 1)}>Retry profile</button>
-      </p>
-    );
-  if (!data.length) return <p role="status">Sampling ETOPO5…</p>;
-  const total = data.at(-1)!.km;
   function inspect(i: number) {
     setIndex(i);
-    mark(data[i] ?? null);
+    mark(data?.[i] ?? null);
   }
-  function inspectAt(e: React.PointerEvent<HTMLCanvasElement>) {
+  return (
+    <>
+      <aside className="panel analysis" aria-label={onRange ? 'Elevation profile' : 'Feature information'}>
+        {children}
+        {route.length > 1 &&
+          (failure ? (
+            <p role="alert">
+              ETOPO5 samples unavailable.{' '}
+              <button onClick={() => setRetry((v) => v + 1)}>Retry profile</button>
+            </p>
+          ) : !data ? (
+            <p role="status">Sampling ETOPO5…</p>
+          ) : (
+            <div className="profile">
+              <Chart {...{ data, index, inspect, height, setHeight, end, title, range, onRange, lookup }} />
+              {openCut && (
+                <button className="open-cut" onClick={openCut}>
+                  <Route size={15} />
+                  {replace ? 'Replace profile with this cut' : 'Open in Profile'}
+                </button>
+              )}
+              {onRange && <RangeControls data={data} range={range} onRange={onRange} />}
+            </div>
+          ))}
+        {finder}
+      </aside>
+      {data && onRange && <ProfileAnalysis data={data} range={range} inspect={inspect} />}
+    </>
+  );
+}
+
+function Chart({
+  data,
+  index,
+  inspect,
+  height,
+  setHeight,
+  end,
+  title,
+  range,
+  onRange,
+  lookup,
+}: {
+  data: Reading[];
+  index: number;
+  inspect: (index: number) => void;
+  height: number;
+  setHeight: (n: number) => void;
+  end: string;
+  title: string;
+  range?: Interval;
+  onRange?: (r?: Interval) => void;
+  lookup: (p: Point) => void;
+}) {
+  const drag = useRef<{ from: number; id: number } | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (canvas.current) plot(canvas.current, data, index, height, title, end, range, !!onRange);
+  }, [data, index, height, title, end, range, onRange]);
+  const total = data.at(-1)!.km;
+  function sampleAt(e: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = e.currentTarget.getBoundingClientRect();
     const target = (total * (((e.clientX - bounds.left) * W) / bounds.width - L)) / (R - L);
     let best = 0;
     for (let i = 1; i < data.length; i++)
       if (Math.abs(data[i].km - target) < Math.abs(data[best].km - target)) best = i;
-    inspect(best);
+    return best;
+  }
+  function track(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!e.isPrimary) return;
+    const i = sampleAt(e);
+    inspect(i);
+    if (drag.current?.id === e.pointerId && drag.current.from !== i) {
+      const from = drag.current.from;
+      const a = Math.min(i, from),
+        b = Math.max(i, from);
+      onRange?.(a === 0 && b === data.length - 1 ? undefined : [a, b]);
+    }
   }
   const p = data[index];
   return (
-    <div className="profile">
+    <>
       <canvas
         ref={canvas}
         aria-label={title + ' elevation profile'}
         role="img"
-        onPointerMove={inspectAt}
-        onPointerDown={inspectAt}
-        onPointerLeave={() => inspect(-1)}
+        onPointerMove={track}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          if (onRange) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { from: sampleAt(e), id: e.pointerId };
+          }
+          inspect(sampleAt(e));
+        }}
+        onPointerUp={(e) => {
+          track(e);
+          drag.current = null;
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
+        onPointerLeave={(e) => {
+          if (!onRange && e.pointerType === 'mouse') inspect(-1);
+        }}
       />
       <input
+        id="profile-chart"
         aria-label="Inspect profile"
+        onFocus={() => {
+          if (!p) inspect(0);
+        }}
         type="range"
         aria-valuetext={p ? fmt(p.km) + ' km, elevation ' + fmt(p.z) + ' meters' : 'Select a sample'}
         min={0}
         max={data.length - 1}
         value={Math.max(0, index)}
         onChange={(e) => inspect(+e.target.value)}
-        onBlur={() => inspect(-1)}
+        onBlur={() => {
+          if (!onRange) inspect(-1);
+        }}
       />
       <div className="stats" aria-live="off">
         {p
@@ -227,6 +348,11 @@ export default function Profile({
           <Download size={14} /> Profile PNG
         </button>
       </div>
-    </div>
+      {onRange && (
+        <button className="lookup-station" disabled={!p} onClick={() => p && lookup(p)}>
+          {p ? 'Look up depth at this sample' : 'Select a sample for point lookup'}
+        </button>
+      )}
+    </>
   );
 }

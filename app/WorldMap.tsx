@@ -22,6 +22,7 @@ import { positionForDepth, stops } from '../lib/atlas/depth.mjs';
 
 import { defaults, globeDefaults, mapStyle, readView, styleLayers } from '../lib/atlas/state.mjs';
 import { descriptions, section, titleOf, transect } from '../lib/atlas/geo.mjs';
+import { examples, routeView } from '../lib/atlas/profile.mjs';
 import { palettes, ramp } from '../lib/atlas/terrain.mjs';
 import { mapPng } from '../lib/atlas/export.mjs';
 import { Finder, sortFeatures, Vertices, type Feature, type Mode } from './Explorer';
@@ -46,6 +47,7 @@ type View = {
   zoom: number;
   feature: string;
   vertices: Point[];
+  range?: [number, number];
 };
 type Saved = { title: string; view: View };
 
@@ -110,7 +112,10 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   const host = useRef<HTMLDivElement>(null),
     hover = useRef<HTMLSpanElement>(null);
   const controls = useRef<MapControls | null>(null);
-  const [state, setState] = useState('Loading map…');
+  // Cached renderer imports can resolve before React paints a loading state.
+  // Depend on the actual instance so a pending camera always gets restored.
+  const [renderer, setRenderer] = useState<MapControls | string>('Loading map…');
+  const state = typeof renderer === 'string' ? renderer : '';
   const [failed, setFailed] = useState<Layers | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [layers, setLayers] = useState<Layers>(defaults);
@@ -126,7 +131,12 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   const [attempt, setAttempt] = useState(0);
   const [pinned, pin] = useState('');
   const [preview, show] = useState('');
-  const [vertices, setVertices] = useState<Point[]>([]);
+  const [vertices, updateVertices] = useState<Point[]>([]);
+  const [range, setRange] = useState<View['range']>();
+  function setVertices(next: Point[] | ((previous: Point[]) => Point[])) {
+    setRange(undefined);
+    updateVertices(next);
+  }
   const [cursor, mark] = useState<Point | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [message, notify] = useState('');
@@ -138,9 +148,10 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     () => transect(mode === 'profile' ? vertices : cut?.points || []),
     [vertices, cut, mode],
   );
+  const selection = mode === 'profile' ? range : undefined;
   const overlay = useMemo(
-    () => ({ active, items: catalog, mode, route, vertices, cursor }),
-    [active, catalog, mode, route, vertices, cursor],
+    () => ({ active, items: catalog, mode, route, vertices, cursor, selection }),
+    [active, catalog, mode, route, vertices, cursor, selection],
   );
   const display = useMemo(() => ({ ...layers, ...globe }), [layers, globe]);
   const latest = useRef({ point, choose, layers, display, overlay });
@@ -161,7 +172,8 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     setMode(view.mode);
     show('');
     pin(view.feature);
-    setVertices(view.vertices);
+    updateVertices(view.vertices);
+    setRange(view.range);
     setRestore(view);
   }
 
@@ -195,7 +207,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   // late tile errors or mutate the new renderer's view.
   useEffect(() => {
     let stopped = false;
-    setState(isGlobe ? 'Loading globe…' : 'Loading map…');
+    setRenderer(isGlobe ? 'Loading globe…' : 'Loading map…');
     const fallback = () => {
       if (stopped) return;
       const previous = controls.current?.view();
@@ -217,7 +229,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
               show('');
               pin(id);
             }
-            if (overlay.mode === 'profile')
+            if (overlay.mode === 'profile' && overlay.vertices.length < 16)
               setVertices((points) => (points.length < 16 ? [...points, { lat, lon }] : points));
           },
           hover.current,
@@ -257,7 +269,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
         api.layers(latest.current.display);
         api.select(latest.current.point);
         api.overlay(latest.current.overlay);
-        setState('');
+        setRenderer(api);
       })
       .catch((e) => {
         if (isGlobe) {
@@ -265,7 +277,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           return;
         }
         console.error(e);
-        if (!stopped) setState('Map unavailable. Refresh to try again.');
+        if (!stopped) setRenderer('Map unavailable. Refresh to try again.');
       });
     return () => {
       stopped = true;
@@ -283,11 +295,11 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     controls.current?.overlay(overlay);
   }, [overlay]);
   useEffect(() => {
-    if (restore && !state && controls.current) {
-      controls.current.restore(restore);
+    if (restore && renderer === controls.current) {
+      renderer.restore(restore);
       setRestore(null);
     }
-  }, [restore, state]);
+  }, [restore, renderer]);
   useEffect(() => {
     if (mode !== 'explore' || catalog.length) return;
     const controller = new AbortController();
@@ -311,6 +323,14 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
       return () => clearTimeout(t);
     }
   }, [message]);
+  const example =
+    mode === 'profile'
+      ? examples.find(
+          ({ points }) =>
+            points.length === vertices.length &&
+            points.every((p, i) => p.lon === vertices[i].lon && p.lat === vertices[i].lat),
+        )
+      : undefined;
   const name =
     mode === 'lookup'
       ? label
@@ -318,7 +338,8 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
         ? active
           ? titleOf(active)
           : 'Feature Explorer'
-        : 'Profile · ' +
+        : (example?.name ?? 'Profile') +
+          ' · ' +
           vertices.length +
           ' points' +
           (route.length > 1 ? ' · ' + Math.round(route.at(-1)!.km).toLocaleString('en-US') + ' km' : '');
@@ -332,6 +353,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
       projection,
       feature: mode === 'explore' ? pinned : '',
       vertices: mode === 'profile' ? vertices : [],
+      range: selection,
       ...(controls.current?.view() ?? { center: point, zoom: 0 }),
     };
   }
@@ -371,7 +393,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   function changeMode(next: Mode) {
     setMode(next);
     show('');
-    mark(null);
+    if (next !== mode) mark(null);
     if (next === 'lookup') controls.current?.select(point);
   }
   function focusFeature(id: string) {
@@ -386,6 +408,17 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
     }
     const latitudeFactor = Math.max(0.12, Math.cos((center.lat * Math.PI) / 180));
     controls.current?.region(center, Math.max(0, Math.log2((6000 * latitudeFactor) / radius)));
+  }
+  function fitPath(points: Point[]) {
+    if (!points.length) return;
+    const { center, zoom } = routeView(transect(points), isGlobe);
+    if (isGlobe) setGlobe((prev) => ({ ...prev, tilt: 0, bearing: 0 }));
+    setRestore({ center, zoom });
+  }
+  function openProfile(points: Point[]) {
+    setVertices(points);
+    changeMode('profile');
+    fitPath(points);
   }
   function switchProjection(next: Projection) {
     if (next === projection) return;
@@ -417,7 +450,18 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
   }
   return (
     <>
-      <div className="toolbar">
+      <header className="toolbar">
+        <h1 className="brand">
+          <a className="wordmark" href="/" aria-label="Abyss home">
+            <span className="mark">
+              <span />
+              <span />
+              <span />
+            </span>
+            abyss<span className="logo-dot">.</span>
+          </a>
+          <span className="top-label">Seafloor atlas</span>
+        </h1>
         <div className="mode-switch" role="group" aria-label="Map tool">
           {modes.map(([key, text, Icon]) => (
             <button key={key} aria-pressed={mode === key} onClick={() => changeMode(key)}>
@@ -442,15 +486,17 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
               <option key={n}>{n}</option>
             ))}
           </select>
-          <button disabled={!!state} onClick={save}>
+          <button aria-label="Save" title="Save" disabled={!!state} onClick={save}>
             <Bookmark size={15} />
-            Save
+            <span>Save</span>
           </button>
-          <button disabled={!!state} onClick={share}>
+          <button aria-label="Copy link" title="Copy link" disabled={!!state} onClick={share}>
             <Link2 size={15} />
-            Copy link
+            <span>Copy link</span>
           </button>
           <button
+            aria-label="Map PNG"
+            title="Map PNG"
             disabled={!!state}
             onClick={() =>
               mapPng(
@@ -462,10 +508,10 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
             }
           >
             <Download size={15} />
-            Map PNG
+            <span>Map PNG</span>
           </button>
         </div>
-      </div>
+      </header>
       {message && (
         <div role="status" className="toast">
           {message}
@@ -617,6 +663,23 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
           </div>
         )}
         <div className="map-area">
+          {mode === 'profile' && route.length > 1 && (
+            <button
+              className="jump-profile"
+              onClick={() => {
+                const target = document.getElementById('profile-chart');
+                target?.scrollIntoView({ block: 'center' });
+                target?.focus({ preventScroll: true });
+              }}
+            >
+              View profile ↓
+            </button>
+          )}
+          {mode === 'profile' && vertices.length < 2 && (
+            <span className="feature-label">
+              {vertices.length ? 'Select the next waypoint' : 'Tap to start a profile'}
+            </span>
+          )}
           <div
             key={projection}
             className="map-host"
@@ -705,17 +768,48 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
             <summary>Globe navigation and terrain</summary>
             <p id="globe-help">
               Drag to rotate. Pinch or use the zoom buttons. With the globe focused, use the wheel, arrow
-              keys, + and −, Home to fit, F to center the pin, or Enter to pick the center. Perspective tilts
-              into the region you’re exploring. Relief uses the coarse NOAA ETOPO5 grid. Exaggeration changes
-              the shape only. Measurements always use the original elevations.
+              keys, + and −, Home to fit, F to center the pin, or Enter to pick the center. Perspective
+              tilts into the region you’re exploring. Relief uses the coarse NOAA ETOPO5 grid. Exaggeration
+              changes the shape only. Measurements always use the original elevations.
             </p>
           </details>
         )}
       </section>
       {mode !== 'lookup' && (
-        <aside
-          className="panel analysis"
-          aria-label={mode === 'explore' ? 'Feature information' : 'Elevation profile'}
+        <Profile
+          end={mode === 'profile' ? String.fromCharCode(64 + vertices.length) : 'B'}
+          route={route}
+          title={active ? titleOf(active) : (example?.name ?? 'Seafloor profile')}
+          mark={mark}
+          range={selection}
+          onRange={mode === 'profile' ? setRange : undefined}
+          openCut={pinned && cut ? () => openProfile(cut.points) : undefined}
+          replace={!!vertices.length}
+          lookup={(p) => {
+            choose(p.lat, p.lon);
+            setMode('lookup');
+            host.current?.scrollIntoView({ block: 'nearest' });
+          }}
+          finder={
+            mode === 'explore' && (
+              <>
+                <Finder
+                  items={catalog}
+                  select={focusFeature}
+                  retry={() => setAttempt((n) => n + 1)}
+                  error={catalogError}
+                />
+                <a
+                  className="credit"
+                  href="https://www.gebco.net/data-products/undersea-feature-names"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  IHO-IOC GEBCO Gazetteer of Undersea Feature Names, www.gebco.net
+                </a>
+              </>
+            )
+          }
         >
           {mode === 'explore' && (
             <>
@@ -739,18 +833,22 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
                   <h2>{titleOf(active)}</h2>
                   <p>{descriptions[active.type]}</p>
                   <p className="muted">
-                    {{ points: 'Reference point', paths: 'Mapped line', rings: 'Mapped area' }[active.kind]} ·
-                    Approximate A–B cut
+                    {{ points: 'Reference point', paths: 'Mapped line', rings: 'Mapped area' }[active.kind]}{' '}
+                    · Approximate A–B cut
                   </p>
                 </>
               ) : (
-                <p>Choose a highlighted feature or search the gazetteer. Zoom in for smaller features.</p>
+                <p>Search by name or hover over a feature. Select it to pin a cross-section.</p>
               )}
             </>
           )}
           {mode === 'profile' && (
             <Vertices
+              key={JSON.stringify(vertices)}
               points={vertices}
+              pin={point}
+              load={openProfile}
+              fit={() => fitPath(vertices)}
               onChange={(next) => {
                 setVertices(next);
                 if (next.length > vertices.length) {
@@ -768,31 +866,7 @@ export default function WorldMap({ point, label, elevation, choose, mode, setMod
               Total distance · {route.at(-1)?.km.toLocaleString('en-US', { maximumFractionDigits: 2 })} km
             </p>
           )}
-          <Profile
-            end={mode === 'profile' ? String.fromCharCode(64 + vertices.length) : 'B'}
-            route={route}
-            title={active ? titleOf(active) : 'Seafloor profile'}
-            mark={mark}
-          />
-          {mode === 'explore' && (
-            <>
-              <Finder
-                items={catalog}
-                select={focusFeature}
-                retry={() => setAttempt((n) => n + 1)}
-                error={catalogError}
-              />
-              <a
-                className="credit"
-                href="https://www.gebco.net/data-products/undersea-feature-names"
-                target="_blank"
-                rel="noreferrer"
-              >
-                IHO-IOC GEBCO Gazetteer of Undersea Feature Names, www.gebco.net
-              </a>
-            </>
-          )}
-        </aside>
+        </Profile>
       )}
       {saved.length > 0 && (
         <section className="saved">

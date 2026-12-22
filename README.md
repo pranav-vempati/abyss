@@ -2,7 +2,17 @@
 
 Look up ocean depth, identify named seafloor features and draw elevation profiles across the world's oceans. The default **Depth** mode keeps the numeric reading front and center. Switch to **Feature Explorer** or **Profile** for a closer look at the terrain.
 
-## Globe and 3D terrain · v0.5 and v0.6
+## Measure part of a profile · v0.7
+
+How far does a path stay deeper than 6,000 meters? Open **Profile** and select **Japan Trench**. Drag across the graph, or adjust Start and End with the arrow keys. The selected part lights up on the map or globe. **Distance by depth** shows the kilometers and share of the track in each band. **Low** and **High** locate the extreme samples. Use **Look up depth at this sample** for a separate point estimate.
+
+![An interval across the Japan Trench with the linked chart, depth bands and sample export panel](docs/profile.jpg)
+
+Try the Hawaiian Ridge and Mid-Atlantic Ridge examples, paste two columns of coordinates, or pin a named feature and choose **Open in Profile**. Save a view, copy a link to the selected interval or download the samples as CSV or GeoJSON. The [profile guide](docs/profiles.md) walks through the example above and explains the calculations and file formats.
+
+Profiles use the local NOAA ETOPO5 grid. Its coarse spacing limits what the graph can show. Treat the results as regional estimates. Abyss is unsuitable for navigation.
+
+## Globe and 3D terrain
 
 Select **Globe** beside **Map**. Drag the Earth until an ocean comes into view, then click or tap it in **Depth** mode. The pin and result card use the same NOAA lookup as the flat map. Zoom in to bring finer tiles into focus. Satellite and Hybrid load NASA imagery on demand.
 
@@ -13,7 +23,7 @@ Try a cross-section through the Mariana Trench.
 1. Select **Feature Explorer** and choose **Mariana Trench**. A and B mark the ends of the cross-section.
 2. Open **Terrain settings** beside Grid and choose **1,000 m** contours. Select **Perspective** below the globe to tilt the camera and raise the relief.
 3. Trace the low point on the graph with the **Inspect profile** slider. The marker follows the cut on the globe. Adjust **Vertical relief** from 1× to 30× to see the slope more clearly. The graph has its own scale. All readings and distances keep their original values.
-4. Switch to **Profile** to draw your own route or return to **Map** to inspect a long section in one view. The two projections share your selection, overlays, waypoints and tool.
+4. Choose **Open in Profile** to edit the same cut, switch to **Profile** to draw your own route or return to **Map** to inspect a long section in one view. The two projections share your selection, overlays, waypoints and tool.
 
 ![Tilted Mariana Trench at 10× relief with 1,000 m contours and the corresponding 760 km A–B section](docs/terrain.jpg)
 
@@ -43,7 +53,7 @@ Map PNG exports the current projection with credits. On the globe, the caption a
 | Feature Explorer | Hover over a highlighted shape for a preview. Click or tap to pin the cross-section. Search for Mariana Trench, Axial Seamount or Hatteras Abyssal Plain to jump to a feature. |
 | Profile | Add 2–16 waypoints by clicking either view or entering decimal coordinates. Compare the total great-circle distance with the elevation trace. Move across the plot or use the slider and arrow keys to locate a sample on the map. |
 | Terrain settings | Open the sliders beside Grid. Choose contour intervals of 500, 1,000 or 2,000 meters, change hillshading and opacity, switch between Ocean, Contrast and Grayscale, or enable cursor elevation. |
-| Views and exports | Jump between oceans, save views in your browser, copy a link or download a map or profile as a PNG. |
+| Views and exports | Save views in your browser, copy a link, download a map or profile as a PNG, or export selected profile samples as CSV or GeoJSON. |
 
 Feature Explorer loads a local snapshot of **2,903 records** from the [IHO-IOC GEBCO Gazetteer of Undersea Feature Names, www.gebco.net](https://www.gebco.net/data-products/undersea-feature-names) only when selected. A dot represents a location or a small feature at the current scale. Zoom in for more detail. Lines and polygons generalize the gazetteer's geometry. The profile follows the marked cut and can miss the deepest or highest part of a feature.
 
@@ -54,7 +64,7 @@ The chart shows signed elevation in meters and distance in kilometers. Negative 
 ## Look up a point
 
 - Choose **Outline** for a coastline map. Labels and the latitude/longitude grid can be toggled independently.
-- **Select a point** by clicking the map or globe, or entering decimal degrees. For example, enter `45 N` and `150 W`, or `45` and `-150`. Use the crosshair to return to the pin and Show whole world to restore the world view.
+- **Select a point** by clicking the map or globe, or entering decimal degrees. Enter `45 N` and `150 W` separately or paste `45, -150` into either field. Use the crosshair to return to the pin and Show whole world to restore the world view.
 - **Read the scale** below the map in Bathymetry or Hybrid. In the Ocean palette, turquoise shows shallower areas. Blue, indigo and violet show progressively deeper terrain. The orange tick marks the selected depth in meters, even if you switch the numerical result to feet or miles.
 - **Compare locations** using the three presets or the five most recent successful lookups. History stays in the current browser until cleared. Copy result includes coordinates, unit conversions and the source.
 
@@ -118,7 +128,7 @@ Deploy the Next.js application with its server route and generated public assets
 
 The React form, Leaflet map and Three.js globe share a selected point. Both renderers use the same geographic tiles, contour algorithm and Natural Earth boundaries. The browser sends non-preset coordinates to the Next.js route, which queries NOAA. It requests a local binary tile if live lookup fails. Panning and zooming do not query NOAA. Profiles and hover readings use cached local grid blocks.
 
-Saved views and history are browser-local. A copied link encodes the selected coordinates, layers, map view and any pinned feature or profile waypoints in the URL fragment. Recipients can read those details. Opening a link can repeat the selected point lookup. A new link is needed to share subsequent changes.
+Saved views and history are browser-local. A copied link encodes the selected coordinates, layers, map view and any pinned feature or profile waypoints and selected interval in the URL fragment. Recipients can read those details. Opening a link can repeat the selected point lookup. A new link is needed to share subsequent changes.
 
 - [Architecture, coordinate conventions and rendering](docs/architecture.md)
 - [Data provenance and limitations](DATA.md)

@@ -1,3 +1,4 @@
+import {verifyProfiles} from './profile-browser.mjs';
 import {verifyGlobe} from './globe-browser.mjs';
 import {verifySatellite} from './satellite-browser.mjs';
 import {verifyExplorer} from './explorer-browser.mjs';
@@ -90,6 +91,7 @@ try {
     await page.close();
   }
   await verifyExplorer(browser,url);
+  await verifyProfiles(browser,url);
   await verifySatellite(browser,url);
   await verifyGlobe(browser,url);
 } finally {
